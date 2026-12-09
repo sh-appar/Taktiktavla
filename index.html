@@ -749,10 +749,11 @@
           s += `<line x1="${r2(o.x1-ex)}" y1="${r2(o.y1-ey)}" x2="${r2(o.x2+ex)}" y2="${r2(o.y2+ey)}" stroke="${SNAP_C}" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`;
         }
       }
-      // Ändpunkterna kan bara dras med Markera-verktyget, så att en ny pil
-      // kan ritas från samma spelare utan att ta tag i den förra pilen.
+      // Ändpunkterna kan inte dras med pilverktygen, så att en ny pil kan ritas
+      // från samma spelare utan att ta tag i den förra pilen. Med Markera och
+      // spelarverktygen går de att dra (t.ex. direkt efter att en kopia satts ut).
       // Fastsnäppt ände = fylld grön prick, fri ände = ihålig.
-      for (const h of (tool === 'select' ? ['1','2'] : [])){
+      for (const h of (!tool.startsWith('arrow-') ? ['1','2'] : [])){
         const on = !!o['a'+h];
         s += `<g data-handle="${h}"><circle cx="${r2(o['x'+h])}" cy="${r2(o['y'+h])}" r="0.65" fill="transparent"/>
           <circle cx="${r2(o['x'+h])}" cy="${r2(o['y'+h])}" r="0.3" fill="${on ? SNAP_C : '#fff'}" stroke="${on ? '#fff' : C}" stroke-width="${on ? 0.08 : 0.1}"/></g>`;
