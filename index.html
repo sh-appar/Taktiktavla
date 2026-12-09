@@ -287,6 +287,9 @@
         <button class="tool" id="btnEdit" title="Ändra etikett eller text på markerat objekt">
           <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="#1d2733" stroke-width="2" stroke-linejoin="round"/></svg>Ändra text
         </button>
+        <button class="tool" id="btnDup" title="Duplicera det markerade (Ctrl+D)">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="12" height="12" rx="2" fill="none" stroke="#1d2733" stroke-width="2"/><rect x="8.5" y="8.5" width="12" height="12" rx="2" fill="#fff" stroke="#1d2733" stroke-width="2"/></svg>Duplicera
+        </button>
         <button class="tool" id="btnRotL" title="Rotera markerat småmål/hinder 90° åt vänster">
           <svg viewBox="0 0 24 24"><rect x="7" y="14" width="10" height="5" rx="1" fill="#ffd400" stroke="#1d2733" stroke-width="1.5"/><path d="M19 10A7.5 7.5 0 0 0 5 9" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/><path d="M2.5 6.5L5 10l3.5-2.3" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotera vänster
         </button>
@@ -314,7 +317,7 @@
         </g>
       </g>
     </svg>
-    <div class="hint">Tips: dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
+    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
   </div>
 
   <aside class="desc-panel" id="descPanel" hidden>
@@ -367,7 +370,21 @@
   let loadedName = null;
   let savedSig = null;     // fingeravtryck av övningen som den senast sparades/öppnades
   let tool = 'select';
-  let selected = null;
+  let selected = null;        // ett enda markerat objekt (visar handtag, går att ändra)
+  let multi = new Set();      // flera markerade objekt (då är selected = null)
+  // Alla markerade id:n, oavsett om det är ett eller flera
+  const selIds = () => multi.size ? [...multi] : (selected ? [selected] : []);
+  function setSelection(ids){
+    ids = [...new Set(ids)];
+    if (ids.length === 1){ selected = ids[0]; multi = new Set(); }
+    else { selected = null; multi = new Set(ids); }
+  }
+  // Ta bort id:n som inte finns längre (efter ångra, radering …)
+  function normalizeSel(){
+    if (!multi.size) return;
+    const ids = [...multi].filter(id => byId(id));
+    if (ids.length !== multi.size || ids.length < 2) setSelection(ids);
+  }
   let undoStack = [];
   let redoStack = [];
   let drag = null;
@@ -687,6 +704,7 @@
       .concat(state.objects.filter(o => o.type !== 'arrow'));
     // Stegsiffrorna ritas överst så att de alltid syns och går att dra
     gObjs.innerHTML = ordered.map(objSvg).join('') + arrowsOf().map(a => stepBadge(a)).join('');
+    normalizeSel();
     renderUI();
     updateNextLabel();
     updateButtons();
@@ -728,8 +746,16 @@
     let s = '';
     const hp = hoverSnap && !drag && playerById(hoverSnap.id);
     if (hp) s += snapRing(hp, hoverSnap.port);
-    if (!o){ gUI.innerHTML = s; return; }
     const C = '#f59e0b';
+    // Flera markerade: bara markeringar, inga handtag
+    for (const id of multi){ const m = byId(id); if (m) s += selMark(m); }
+    // Markeringsrutan medan man drar
+    if (drag && drag.mode === 'box'){
+      const x = Math.min(drag.start.x, drag.cur.x), y = Math.min(drag.start.y, drag.cur.y);
+      s += `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(Math.abs(drag.cur.x - drag.start.x))}" height="${r2(Math.abs(drag.cur.y - drag.start.y))}"
+        fill="rgba(31,111,235,.08)" stroke="#1f6feb" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`;
+    }
+    if (!o){ gUI.innerHTML = s; return; }
     if (o.type === 'arrow'){
       const dragging = drag && (drag.mode === 'handle' || drag.mode === 'new-arrow');
       if (dragging){
@@ -763,26 +789,36 @@
       const straightNow = dragging && drag.h === 'm' && o.mx == null;
       s += `<g data-handle="m"><circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="0.65" fill="transparent"/>
         <circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="${straightNow ? 0.32 : 0.26}" fill="${straightNow ? SNAP_C : C}" stroke="#fff" stroke-width="0.08"/></g>`;
-    } else if (o.type === 'text'){
-      const el = gObjs.querySelector(`[data-id="${o.id}"]`);
-      if (el){
-        const b = el.getBBox();
-        s += `<rect x="${b.x-0.2}" y="${b.y-0.15}" width="${b.width+0.4}" height="${b.height+0.3}" rx="0.2" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
-      }
-    } else {
-      const r = (o.type === 'smallgoal' || o.type === 'hurdle') ? 1 : (o.type === 'ball' ? 0.55 : 0.9);
-      s += `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r}" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
-    }
+    } else s += selMark(o);
     gUI.innerHTML = s;
+  }
+  // Orange streckad markering runt ett objekt (pilar: ett svagt sken längs pilen)
+  function selMark(o){
+    const C = '#f59e0b';
+    if (o.type === 'arrow'){
+      const g = arrowGeom(o), pts = [];
+      for (let i = 0; i <= 16; i++){ const q = pointAt(g, g.L * i / 16); pts.push(r2(q.x) + ',' + r2(q.y)); }
+      return `<polyline points="${pts.join(' ')}" fill="none" stroke="${C}" stroke-opacity="0.45" stroke-width="0.45" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+    }
+    if (o.type === 'text'){
+      const el = gObjs.querySelector(`[data-id="${o.id}"]`);
+      if (!el) return '';
+      const b = el.getBBox();
+      return `<rect x="${b.x-0.2}" y="${b.y-0.15}" width="${b.width+0.4}" height="${b.height+0.3}" rx="0.2" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
+    }
+    const r = (o.type === 'smallgoal' || o.type === 'hurdle') ? 1 : (o.type === 'ball' ? 0.55 : 0.9);
+    return `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r}" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
   }
 
   function updateButtons(){
     const o = selected && byId(selected);
     $('#btnUndo').disabled = undoStack.length === 0;
     $('#btnRedo').disabled = redoStack.length === 0;
-    $('#btnDelete').disabled = !o;
+    const sel = selIds().map(byId).filter(Boolean);
+    $('#btnDelete').disabled = !sel.length;
+    $('#btnDup').disabled = !sel.length;
     $('#btnEdit').disabled = !(o && (o.type === 'player' || o.type === 'text'));
-    const canRotate = !!(o && (o.type === 'smallgoal' || o.type === 'hurdle'));
+    const canRotate = sel.some(x => x.type === 'smallgoal' || x.type === 'hurdle');
     $('#btnRotL').disabled = !canRotate;
     $('#btnRotR').disabled = !canRotate;
     $('#btnClear').disabled = state.objects.length === 0;
@@ -845,11 +881,14 @@
 
   function nextAuto(){
     if (labelMode === 'pos') return posLabel;
+    return freeLabel(labelTeam, labelMode, labelFloor[labelTeam + '-' + labelMode]);
+  }
+  // Lägsta lediga siffra (num) eller bokstav (abc) för laget, från floor och uppåt
+  function freeLabel(team, mode, floor){
     const used = new Set(state.objects
-      .filter(o => o.type === 'player' && o.team === labelTeam)
+      .filter(o => o.type === 'player' && o.team === team)
       .map(o => (o.label || '').trim().toUpperCase()));
-    const floor = labelFloor[labelTeam + '-' + labelMode];
-    if (labelMode === 'num'){
+    if (mode === 'num'){
       for (let n = floor || 1; ; n++) if (!used.has(String(n))) return String(n);
     }
     for (let c = floor || 65; c <= 90; c++){
@@ -974,13 +1013,47 @@
   }
 
   function deleteSelected(){
-    if (!selected) return;
+    const ids = new Set(selIds());
+    if (!ids.size) return;
     pushUndo(snapshot());
-    const wasArrow = byId(selected)?.type === 'arrow';
-    state.objects = state.objects.filter(o => o.id !== selected);
+    const wasArrow = [...ids].some(id => byId(id)?.type === 'arrow');
+    state.objects = state.objects.filter(o => !ids.has(o.id));
     if (wasArrow) compactSteps();
-    selected = null;
+    setSelection([]);
     render();
+  }
+
+  // Kopiera det markerade en bit snett nedåt. Pilar mellan kopierade spelare fäster i kopiorna.
+  // Kopierade spelare får nya etiketter (nästa lediga), utom positioner som inte går att räkna upp.
+  function duplicateSelected(){
+    const src = selIds().map(byId).filter(Boolean);
+    if (!src.length) return;
+    pushUndo(snapshot());
+    const OFF = 1, map = new Map();
+    const copies = src.map(o => { const c = JSON.parse(JSON.stringify(o)); c.id = uid(); map.set(o.id, c); return c; });
+    for (const c of copies){
+      if (c.type === 'arrow'){
+        for (const h of ['1','2']){
+          const a = c['a'+h];
+          if (!a) continue;
+          if (map.has(a)) c['a'+h] = map.get(a).id;
+          else { delete c['a'+h]; delete c['p'+h]; }
+        }
+        c.x1 += OFF; c.y1 += OFF; c.x2 += OFF; c.y2 += OFF;
+        if (c.mx != null){ c.mx += OFF; c.my += OFF; }
+      } else {
+        c.x = clamp(c.x + OFF, 0, 40); c.y = clamp(c.y + OFF, 0, 20);
+      }
+      if (c.type === 'player'){
+        const L = (c.label || '').trim();
+        if (/^\d+$/.test(L)) c.label = freeLabel(c.team, 'num');
+        else if (/^[A-Za-z]$/.test(L) && !c.pos) c.label = freeLabel(c.team, 'abc');
+      }
+      state.objects.push(c);   // direkt, så att nästa kopia ser etiketten som upptagen
+    }
+    setSelection(copies.map(c => c.id));
+    render();
+    toast(copies.length === 1 ? 'Objektet är duplicerat' : `${copies.length} objekt är duplicerade`);
   }
 
   function changeStep(o, value){
@@ -1005,6 +1078,26 @@
     // Med spelarverktyget vid spetsen av en löpning: sätt ut kopian, även om pilen
     // (eller dess handtag) ligger under muspekaren
     const atTip = (tool === 'home' || tool === 'away') && !!runTipAt(p, tool);
+    const hitId = oEl && !hEl && !bEl ? oEl.dataset.id : null;
+    const drawing = tool.startsWith('arrow-');
+
+    if (hitId && !drawing && (e.shiftKey || e.ctrlKey || e.metaKey)){
+      // Skift/Ctrl-klick: lägg till eller ta bort objektet ur markeringen
+      const ids = selIds();
+      setSelection(ids.includes(hitId) ? ids.filter(id => id !== hitId) : ids.concat(hitId));
+      render();
+      return;
+    }
+    if (hitId && !drawing && multi.has(hitId)){
+      // Dra i ett av flera markerade objekt: flytta alla tillsammans
+      const ids = new Set(multi);
+      drag = { mode:'group', ids, start:p, before, moved:false,
+               orig: [...ids].map(id => JSON.parse(JSON.stringify(byId(id)))) };
+      try { svg.setPointerCapture(e.pointerId); } catch(_){}
+      return;
+    }
+    const prevSel = selIds();
+    setSelection(selected ? [selected] : []);   // en vanlig tryckning släpper flermarkeringen
 
     if (atTip){
       pushUndo(before);
@@ -1049,7 +1142,10 @@
       lastTap = { id:o.id, t:now };
       drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before, moved:false };
     } else if (tool === 'select'){
-      selected = null;
+      // Tom yta: dra en ruta för att markera flera (Skift = lägg till i markeringen)
+      const keep = e.shiftKey || e.ctrlKey || e.metaKey ? prevSel : [];
+      setSelection(keep);
+      drag = { mode:'box', start:p, cur:p, keep };
     } else if (tool === 'text'){
       selected = null;
       render();
@@ -1077,6 +1173,37 @@
   svg.addEventListener('pointermove', e => {
     if (!drag){ updateHover(e); return; }
     const p = svgPoint(e);
+    if (drag.mode === 'box'){
+      drag.cur = p;
+      renderUI();
+      return;
+    }
+    if (drag.mode === 'group'){
+      let dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+      if (!drag.moved && Math.hypot(dx,dy) < 0.08) return;
+      drag.moved = true;
+      // Hela gruppen stannar vid planens kant (så att avstånden mellan objekten behålls)
+      for (const o of drag.orig){
+        if (o.type === 'arrow') continue;
+        dx = clamp(dx, -o.x, 40 - o.x); dy = clamp(dy, -o.y, 20 - o.y);
+      }
+      for (const orig of drag.orig){
+        const o = byId(orig.id); if (!o) continue;
+        if (o.type === 'arrow'){
+          // Ände fäst i en spelare som flyttas med: sitter kvar. Fäst i en spelare som
+          // står kvar: lossnar, så att pilen kan följa med gruppen.
+          for (const h of ['1','2']){
+            if (orig['a'+h] && !drag.ids.has(orig['a'+h])){ delete o['a'+h]; delete o['p'+h]; }
+          }
+          o.x1 = orig.x1 + dx; o.y1 = orig.y1 + dy; o.x2 = orig.x2 + dx; o.y2 = orig.y2 + dy;
+          if (orig.mx != null){ o.mx = orig.mx + dx; o.my = orig.my + dy; }
+        } else {
+          o.x = orig.x + dx; o.y = orig.y + dy;
+        }
+      }
+      render();
+      return;
+    }
     if (drag.mode === 'move'){
       const o = byId(drag.id); if (!o) return;
       const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
@@ -1121,7 +1248,16 @@
 
   function endDrag(){
     if (!drag) return;
-    if (drag.mode === 'new-arrow'){
+    if (drag.mode === 'box'){
+      const x1 = Math.min(drag.start.x, drag.cur.x), x2 = Math.max(drag.start.x, drag.cur.x);
+      const y1 = Math.min(drag.start.y, drag.cur.y), y2 = Math.max(drag.start.y, drag.cur.y);
+      const inside = q => q.x >= x1 && q.x <= x2 && q.y >= y1 && q.y <= y2;
+      const hit = state.objects.filter(o => o.type === 'arrow'
+        // Pilar bara om hela pilen ligger i rutan (ändarna och bågens topp)
+        ? inside({x:o.x1, y:o.y1}) && inside({x:o.x2, y:o.y2}) && inside(pointAt(arrowGeom(o), arrowGeom(o).L / 2))
+        : inside(o));
+      setSelection(drag.keep.concat(hit.map(o => o.id)));
+    } else if (drag.mode === 'new-arrow'){
       const o = byId(drag.id);
       // Mät hur långt pekaren rörde sig (pilens ändar kan ha snäppt till spelare)
       if (o && Math.hypot(drag.ptr.x - drag.start.x, drag.ptr.y - drag.start.y) < 0.6){
@@ -1146,12 +1282,13 @@
   $('#btnUndo').addEventListener('click', undo);
   $('#btnRedo').addEventListener('click', redo);
   $('#btnDelete').addEventListener('click', deleteSelected);
+  $('#btnDup').addEventListener('click', duplicateSelected);
   $('#btnEdit').addEventListener('click', () => editObject(byId(selected)));
   function rotateSelected(delta){
-    const o = byId(selected);
-    if (!o || (o.type !== 'smallgoal' && o.type !== 'hurdle')) return;
+    const list = selIds().map(byId).filter(o => o && (o.type === 'smallgoal' || o.type === 'hurdle'));
+    if (!list.length) return;
     pushUndo(snapshot());
-    o.rot = (((o.rot || 0) + delta) % 360 + 360) % 360;
+    for (const o of list) o.rot = (((o.rot || 0) + delta) % 360 + 360) % 360;
     render();
   }
   $('#stepDown').addEventListener('click', () => { const o = byId(selected); if (o) changeStep(o, o.step - 1); });
@@ -1177,8 +1314,10 @@
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && k === 'z'){ e.preventDefault(); undo(); }
-    else if (e.key === 'Delete' || e.key === 'Backspace'){ if (selected){ e.preventDefault(); deleteSelected(); } }
-    else if (e.key === 'Escape'){ selected = null; setTool('select'); render(); }
+    else if ((e.ctrlKey || e.metaKey) && k === 'a'){ e.preventDefault(); setSelection(state.objects.map(o => o.id)); render(); }
+    else if ((e.ctrlKey || e.metaKey) && k === 'd'){ e.preventDefault(); duplicateSelected(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace'){ if (selIds().length){ e.preventDefault(); deleteSelected(); } }
+    else if (e.key === 'Escape'){ setSelection([]); setTool('select'); render(); }
     else if (/^[1-9]$/.test(e.key) && byId(selected)?.type === 'arrow'){ changeStep(byId(selected), +e.key); }
   });
 
@@ -1339,7 +1478,7 @@
       const copy = JSON.parse(JSON.stringify(x));
       migrateRoles(copy);
       state.objects = copy.objects || [];
-      state.name = x.name; nameInput.value = x.name; loadedName = x.name; selected = null;
+      state.name = x.name; nameInput.value = x.name; loadedName = x.name; setSelection([]);
       state.rot = x.rot || 0; resetLabelCount();
       state.desc = x.desc || ''; state.descGen = x.descGen || ''; syncDescUI();
       setView(x.view || 'full');
