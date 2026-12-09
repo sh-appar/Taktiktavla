@@ -831,14 +831,16 @@
   // "Nästa" räknas fram från planen: lägsta lediga etikett för laget i läget,
   // från en startpunkt (labelFloor) om man skrivit en egen siffra/bokstav.
   const KEY_LABELMODE = 'innebandy-taktik-etikettlage-v1';
-  const POS_LABELS = ['B','C','F','VB','HB','VF','HF'];
-  const ROLE_KEYS = new Set(['MV', ...POS_LABELS]);
+  // Bara unika positioner som snabbval (två backar som båda heter B vore två olika spelare
+  // med samma etikett). B och F går fortfarande att skriva själv och finns i äldre övningar.
+  const POS_LABELS = ['VB','HB','C','VF','HF'];
+  const ROLE_KEYS = new Set(['MV','B','F', ...POS_LABELS]);
   let labelMode = 'num';
   try { const m = localStorage.getItem(KEY_LABELMODE); if (['num','abc','pos'].includes(m)) labelMode = m; } catch(_){}
   let labelTeam = 'home';     // laget vars räkning visas (senast valda spelarverktyg)
   let labelFloor = {};        // "home-num" → 7, "away-abc" → teckenkod … (egen startpunkt)
   let labelOnce = null;       // engångsval (MV, Ingen, egen text) för nästa spelare
-  let posLabel = 'F';         // vald position i Pos-läget
+  let posLabel = 'C';         // vald position i Pos-läget
 
   function nextAuto(){
     if (labelMode === 'pos') return posLabel;
@@ -894,6 +896,20 @@
     else labelOnce = v;
   });
   labelInput.addEventListener('change', updateNextLabel);
+  // Löpning/dribbling vars spets ligger vid p och som startar i en spelare i laget (utan kopia där än)
+  const TIP_R = 1.5;
+  function runTipAt(p, team){
+    let best = null, bd = TIP_R;
+    for (const a of arrowsOf()){
+      if (a.kind !== 'run' && a.kind !== 'dribble') continue;
+      if (playerById(a.a2)) continue;
+      const from = playerById(a.a1) || playerAt({ x:a.x1, y:a.y1 });
+      if (!from || from.team !== team || !(from.label || '').trim()) continue;
+      const d = Math.hypot(a.x2 - p.x, a.y2 - p.y);
+      if (d <= bd){ bd = d; best = { arrow:a, from }; }
+    }
+    return best;
+  }
   // Ny övning / öppna: börja räkna från 1 och A igen
   function resetLabelCount(){ labelFloor = {}; labelOnce = null; }
 
@@ -917,9 +933,17 @@
     if (t === 'home' || t === 'away'){
       o.type = 'player'; o.team = t;
       labelTeam = t;
-      o.label = nextLabel().trim().slice(0,3);
-      if (labelMode === 'pos' && o.label) o.pos = true;
-      labelOnce = null;   // nästa spelare får räknad etikett igen
+      const run = runTipAt(o, t);
+      if (run){
+        // Utsatt vid spetsen av en löpning: samma spelare på sin nya plats
+        o.label = run.from.label || '';
+        if (run.from.pos) o.pos = true;
+        if (!run.arrow.a2) run.arrow.a2 = o.id;   // pilen fäster i kopian
+      } else {
+        o.label = nextLabel().trim().slice(0,3);
+        if (labelMode === 'pos' && o.label) o.pos = true;
+        labelOnce = null;   // nästa spelare får räknad etikett igen
+      }
     } else {
       o.type = t;
       if (t === 'smallgoal' || t === 'hurdle') o.rot = 0;
@@ -977,8 +1001,16 @@
     const oEl = e.target.closest('[data-id]');
     const bEl = e.target.closest('[data-badge]');
     const before = snapshot();
+    // Med spelarverktyget vid spetsen av en löpning: sätt ut kopian, även om pilen
+    // (eller dess handtag) ligger under muspekaren
+    const atTip = (tool === 'home' || tool === 'away') && !!runTipAt(p, tool);
 
-    if (bEl && !(hEl && selected)){
+    if (atTip){
+      pushUndo(before);
+      const o = placeObject(tool, p);
+      selected = o.id;
+      drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before:null, moved:false };
+    } else if (bEl && !(hEl && selected)){
       // Stegsiffran: dra för att flytta den, dubbelklicka för att lägga tillbaka den
       const o = byId(bEl.dataset.badge);
       selected = o.id;
@@ -1615,12 +1647,43 @@
       return { at:`centralt i ${zone}`, to:`till mitten av ${zone}`, from:`från mitten av ${zone}` };
     }
 
+    // --- Samma spelare på flera platser ---
+    // Kopior (samma lag + etikett) som en löpning/dribbling går till är samma person
+    // som spelaren pilen startar från. rootOf ger personens första plats (startpositionen).
+    const keyOf = p => (p.label || '').trim().toUpperCase();
+    const parent = new Map();
+    for (const a of arrows){
+      if (a.kind !== 'run' && a.kind !== 'dribble') continue;
+      const from = playerById(a.a1) || nearestOf({x:a.x1, y:a.y1}, 1.8);
+      if (!from || !keyOf(from)) continue;
+      const same = q => q !== from && q.team === from.team && keyOf(q) === keyOf(from);
+      let to = playerById(a.a2);
+      if (!to || !same(to)) to = nearestOf({x:a.x2, y:a.y2}, 1.5, same);
+      if (to && same(to) && !parent.has(to.id)) parent.set(to.id, from);
+    }
+    function rootOf(p){
+      const seen = new Set();
+      while (p && parent.has(p.id) && !seen.has(p.id)){ seen.add(p.id); p = parent.get(p.id); }
+      return p;
+    }
+    function nearestOf(pt, maxD, ok){
+      let best = null, bd = maxD;
+      for (const p of players){
+        if (ok && !ok(p)) continue;
+        const d = dist(pt, p);
+        if (d <= bd){ bd = d; best = p; }
+      }
+      return best;
+    }
+    const people = players.filter(p => rootOf(p) === p);
+
     // --- Spelarnas namn i texten ---
     function nameOf(p){
+      p = rootOf(p);
       const L = (p.label || '').trim(), U = L.toUpperCase();
       const home = p.team === 'home';
       if (!L) return home ? 'en medspelare' : 'en motståndare';
-      const dup = players.filter(q => q.team === p.team && (q.label || '').trim().toUpperCase() === U).length > 1;
+      const dup = people.filter(q => q.team === p.team && keyOf(q) === U).length > 1;
       // MV är alltid målvakt; övriga positionsbokstäver bara om de ska tolkas som positioner
       const useRole = U === 'MV' || p.pos;
       if (useRole && !/^\d+$/.test(L) && !dup && (home ? ROLE_HOME : ROLE_AWAY)[U]) return (home ? ROLE_HOME : ROLE_AWAY)[U];
@@ -1628,26 +1691,27 @@
     }
     const nearGoal = p => dist(p, {x:4, y:10}) < 2.5 || dist(p, {x:36, y:10}) < 2.5;
     function nearestPlayer(pt, posMap, maxD, excludeId){
+      // Ger personen (startplatsen), även om det är en senare kopia som ligger närmast
       let best = null, bd = maxD;
       for (const p of players){
-        if (p.id === excludeId) continue;
+        if (!posMap[p.id] || (excludeId && rootOf(p).id === excludeId)) continue;
         const d = dist(pt, posMap[p.id]);
         if (d <= bd){ bd = d; best = p; }
       }
-      return best;
+      return best && rootOf(best);
     }
 
     const lines = [];
 
-    // --- Uppställning ---
-    const home = players.filter(p => p.team === 'home'), away = players.filter(p => p.team === 'away');
+    // --- Uppställning (varje person en gång, på sin startplats) ---
+    const home = people.filter(p => p.team === 'home'), away = people.filter(p => p.team === 'away');
     const nH = home.filter(p => !isMV(p)).length, nA = away.filter(p => !isMV(p)).length;
-    const withMV = players.some(isMV) ? ', med målvakt' : '';
+    const withMV = people.some(isMV) ? ', med målvakt' : '';
     const balls = objs.filter(o => o.type === 'ball');
     const holders = new Set();
     const looseBalls = [];
     for (const b of balls){
-      const startPos = Object.fromEntries(players.map(p => [p.id, p]));
+      const startPos = Object.fromEntries(people.map(p => [p.id, p]));
       const h = nearestPlayer(b, startPos, 1.2);
       if (h) holders.add(h.id); else looseBalls.push(b);
     }
@@ -1703,7 +1767,7 @@
       for (const group of groups){
         const before = JSON.parse(JSON.stringify(pos));
         // Fastsnäppt start = säkert vem som gör det; annars närmaste spelare
-        const actors = group.map(a => playerById(a.a1) || nearestPlayer({x:a.x1, y:a.y1}, before, 1.8));
+        const actors = group.map(a => rootOf(playerById(a.a1)) || nearestPlayer({x:a.x1, y:a.y1}, before, 1.8));
         const sentences = group.map((a, i) => {
           const actor = actors[i];
           const S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
@@ -1718,7 +1782,7 @@
           }
           if (a.kind === 'pass'){
             let target = null, intoRun = false;
-            const snapped = playerById(a.a2);
+            const snapped = rootOf(playerById(a.a2));
             if (snapped && snapped !== actor){
               const run = group.some((b, j) => b !== a && (b.kind === 'run' || b.kind === 'dribble') && actors[j] === snapped);
               return cap(`${who} passar ${run ? 'in i löpningen till' : 'till'} ${nameOf(snapped)}.`);
@@ -1752,6 +1816,19 @@
       lines.push('', 'Anteckningar');
       texts.forEach(t => lines.push('– ' + t.text));
     }
+
+    // --- Samma etikett utan löpning emellan: oklart om det är samma spelare ---
+    const NUM = ['', '', 'två', 'tre', 'fyra', 'fem', 'sex'];
+    const notes = [];
+    for (const team of ['home', 'away']){
+      const count = new Map();
+      for (const p of people) if (p.team === team && keyOf(p)) count.set(keyOf(p), (count.get(keyOf(p)) || 0) + 1);
+      for (const [L, n] of count) if (n > 1){
+        const who = team === 'home' ? 'medspelare' : 'motståndare';
+        notes.push(`Obs: ${NUM[n] || n} ${who} heter ${L}. Ge dem olika etiketter, eller rita en löpning mellan dem om det är samma spelare.`);
+      }
+    }
+    if (notes.length) lines.push('', ...notes);
     return lines.join('\n');
   }
 
