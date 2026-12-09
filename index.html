@@ -69,17 +69,21 @@
   .tool.danger{color:var(--danger)}
   .label-box{display:flex;flex-direction:column;gap:6px}
   .label-box label{font-size:12px;color:var(--muted)}
+  .label-box .seg{display:flex}
+  .label-box .seg button{flex:1;padding:8px 6px}
+  .next-row{display:flex;align-items:center;gap:8px}
+  .next-row label{font-size:13px}
   #label{
-    border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:15px;
-    width:100%;font-weight:600;
+    border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:15px;
+    width:64px;font-weight:600;text-align:center;
   }
+  .chip.active{background:var(--accent-soft);border-color:var(--accent);color:#0b3d91;font-weight:600}
   .chips{display:flex;flex-wrap:wrap;gap:5px}
   .chip{
     border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;
     font-size:13px;cursor:pointer;min-height:30px;
   }
   .chip:hover{background:#f5f7fa}
-  .label-box .check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text);cursor:pointer;margin-top:2px}
   .check input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
   .step-row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--muted)}
   .step-row .chip{min-width:36px;font-size:17px;font-weight:700;color:var(--text)}
@@ -215,20 +219,17 @@
 
     <div class="group">
       <div class="label-box">
-        <label for="label">Etikett för nya spelare</label>
-        <input id="label" type="text" value="1" maxlength="3" autocomplete="off">
-        <div class="chips">
-          <button class="chip" data-label="MV">MV</button>
-          <button class="chip" data-label="A">A</button>
-          <button class="chip" data-label="B">B</button>
-          <button class="chip" data-label="C">C</button>
-          <button class="chip" data-label="F">F</button>
-          <button class="chip" data-label="1">1</button>
-          <button class="chip" data-label="">Ingen</button>
+        <div class="group-title">Etiketter</div>
+        <div class="seg" id="labelMode" role="group" aria-label="Typ av etikett">
+          <button data-mode="num" title="Siffror som räknas upp: 1, 2, 3 …">123</button>
+          <button data-mode="abc" title="Bokstäver som räknas upp: A, B, C …">ABC</button>
+          <button data-mode="pos" title="Positioner: B = back, C = center, F = forward (även VB, HB, VF, HF)">Pos</button>
         </div>
-        <label class="check" title="Ikryssad: B = back, C = center, F = forward (även VB, HB, VF, HF). Urkryssad: bokstäverna är bara namn och räknas upp automatiskt (A, B, C …). MV betyder alltid målvakt.">
-          <input type="checkbox" id="rolesToggle" checked> B, C, F = positioner
-        </label>
+        <div class="chips" id="labelChips"></div>
+        <div class="next-row">
+          <label for="label" title="Etiketten som nästa spelare får. Skriv en egen siffra eller bokstav för att börja räkna därifrån.">Nästa:</label>
+          <input id="label" type="text" value="1" maxlength="3" autocomplete="off">
+        </div>
       </div>
     </div>
 
@@ -358,8 +359,9 @@
   const INK = '#1d2733';
 
   // desc = beskrivningstexten, descGen = senast genererade text (för att se om den redigerats)
-  // roles = true: bokstäverna B, C, F (m.fl.) tolkas som positioner, annars är de bara namn
-  let state = { name:'', view:'full', rot:0, objects:[], desc:'', descGen:'', roles:true };
+  // labels:2 = etikettformat där varje spelare själv bär pos:true om etiketten är en position
+  // (äldre format hade en gemensam inställning "roles" för hela övningen, se migrateRoles)
+  let state = { name:'', view:'full', rot:0, objects:[], desc:'', descGen:'', labels:2 };
   // Rotation (grader medurs) gäller bara halvplan
   const viewRot = () => state.view === 'half' ? (state.rot || 0) : 0;
   let loadedName = null;
@@ -686,6 +688,7 @@
     // Stegsiffrorna ritas överst så att de alltid syns och går att dra
     gObjs.innerHTML = ordered.map(objSvg).join('') + arrowsOf().map(a => stepBadge(a)).join('');
     renderUI();
+    updateNextLabel();
     updateButtons();
     persistCurrent();
   }
@@ -814,13 +817,93 @@
   /* ================= Verktyg ================= */
   function setTool(t){
     tool = t;
+    if (t === 'home' || t === 'away') labelTeam = t;
     if (!t.startsWith('arrow-')) hoverSnap = null;
     $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
     svg.classList.toggle('placing', t !== 'select');
     renderUI();
+    updateNextLabel();
   }
   $$('.tool[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
-  $$('.chip[data-label]').forEach(c => c.addEventListener('click', () => { labelInput.value = c.dataset.label; }));
+
+  /* ================= Etiketter ================= */
+  // Läge: num = 1, 2, 3 … · abc = A, B, C … · pos = positioner (B, C, F …), räknas inte upp.
+  // "Nästa" räknas fram från planen: lägsta lediga etikett för laget i läget,
+  // från en startpunkt (labelFloor) om man skrivit en egen siffra/bokstav.
+  const KEY_LABELMODE = 'innebandy-taktik-etikettlage-v1';
+  const POS_LABELS = ['B','C','F','VB','HB','VF','HF'];
+  const ROLE_KEYS = new Set(['MV', ...POS_LABELS]);
+  let labelMode = 'num';
+  try { const m = localStorage.getItem(KEY_LABELMODE); if (['num','abc','pos'].includes(m)) labelMode = m; } catch(_){}
+  let labelTeam = 'home';     // laget vars räkning visas (senast valda spelarverktyg)
+  let labelFloor = {};        // "home-num" → 7, "away-abc" → teckenkod … (egen startpunkt)
+  let labelOnce = null;       // engångsval (MV, Ingen, egen text) för nästa spelare
+  let posLabel = 'F';         // vald position i Pos-läget
+
+  function nextAuto(){
+    if (labelMode === 'pos') return posLabel;
+    const used = new Set(state.objects
+      .filter(o => o.type === 'player' && o.team === labelTeam)
+      .map(o => (o.label || '').trim().toUpperCase()));
+    const floor = labelFloor[labelTeam + '-' + labelMode];
+    if (labelMode === 'num'){
+      for (let n = floor || 1; ; n++) if (!used.has(String(n))) return String(n);
+    }
+    for (let c = floor || 65; c <= 90; c++){
+      const L = String.fromCharCode(c);
+      if (!used.has(L)) return L;
+    }
+    return '';   // alla bokstäver A–Z är upptagna
+  }
+  const nextLabel = () => labelOnce !== null ? labelOnce : nextAuto();
+
+  function renderLabelChips(){
+    const list = ['MV', ...(labelMode === 'pos' ? POS_LABELS : []), ''];
+    $('#labelChips').innerHTML = list.map(l =>
+      `<button class="chip" data-label="${l}">${l || 'Ingen'}</button>`).join('');
+  }
+  function updateNextLabel(){
+    labelInput.value = nextLabel();
+    $$('#labelMode button').forEach(b => b.classList.toggle('active', b.dataset.mode === labelMode));
+    // Markera snabbvalet som gäller (räknade siffror/bokstäver markerar inget)
+    const chosen = labelOnce !== null || labelMode === 'pos';
+    const cur = nextLabel();
+    $$('#labelChips .chip').forEach(c => c.classList.toggle('active', chosen && c.dataset.label === cur));
+  }
+  $$('#labelMode button').forEach(b => b.addEventListener('click', () => {
+    labelMode = b.dataset.mode; labelOnce = null;
+    try { localStorage.setItem(KEY_LABELMODE, labelMode); } catch(_){}
+    renderLabelChips(); updateNextLabel();
+  }));
+  $('#labelChips').addEventListener('click', e => {
+    const c = e.target.closest('.chip');
+    if (!c) return;
+    const l = c.dataset.label;
+    // I Pos-läget är positionen ett varaktigt val; MV och Ingen gäller bara nästa spelare
+    if (labelMode === 'pos' && l && l !== 'MV'){ posLabel = l; labelOnce = null; }
+    else labelOnce = l;
+    updateNextLabel();
+  });
+  labelInput.addEventListener('input', () => {
+    const v = labelInput.value.trim().slice(0,3);
+    const key = labelTeam + '-' + labelMode;
+    labelOnce = null;
+    if (labelMode === 'num' && /^\d+$/.test(v) && +v >= 1) labelFloor[key] = +v;
+    else if (labelMode === 'abc' && /^[A-Za-z]$/.test(v)) labelFloor[key] = v.toUpperCase().charCodeAt(0);
+    else if (labelMode === 'pos' && v) posLabel = v.toUpperCase();
+    else labelOnce = v;
+  });
+  labelInput.addEventListener('change', updateNextLabel);
+  // Ny övning / öppna: börja räkna från 1 och A igen
+  function resetLabelCount(){ labelFloor = {}; labelOnce = null; }
+
+  // Äldre övningar hade en gemensam inställning (roles) för om B, C, F betydde positioner.
+  // Översätt den till en flagga på varje spelare.
+  function migrateRoles(x){
+    if (x.labels === 2 || x.roles === false) return;
+    for (const o of x.objects || [])
+      if (o.type === 'player' && ROLE_KEYS.has((o.label || '').trim().toUpperCase())) o.pos = true;
+  }
 
   function svgPoint(e){
     const p = svg.createSVGPoint();
@@ -833,11 +916,10 @@
     const o = { id:uid(), x:clamp(p.x,0,40), y:clamp(p.y,0,20) };
     if (t === 'home' || t === 'away'){
       o.type = 'player'; o.team = t;
-      const lab = labelInput.value.trim().slice(0,3);
-      o.label = lab;
-      if (/^\d+$/.test(lab)) labelInput.value = String(Number(lab) + 1);
-      // Bokstäver som namn räknas upp: A → B → C … (inte när de betyder positioner)
-      else if (!state.roles && /^[A-Ya-y]$/.test(lab)) labelInput.value = String.fromCharCode(lab.charCodeAt(0) + 1);
+      labelTeam = t;
+      o.label = nextLabel().trim().slice(0,3);
+      if (labelMode === 'pos' && o.label) o.pos = true;
+      labelOnce = null;   // nästa spelare får räknad etikett igen
     } else {
       o.type = t;
       if (t === 'smallgoal' || t === 'hurdle') o.rot = 0;
@@ -853,6 +935,9 @@
       if (v === null) return;
       pushUndo(snapshot());
       o.label = v.trim().slice(0,3);
+      // Positionsetikett om man står i Pos-läget eller spelaren redan var en position
+      if (ROLE_KEYS.has(o.label.toUpperCase()) && (o.pos || labelMode === 'pos')) o.pos = true;
+      else delete o.pos;
     } else if (o.type === 'text'){
       const v = prompt('Ändra kommentar:', o.text);
       if (v === null) return;
@@ -1045,7 +1130,7 @@
     if (!confirm('Vill du rensa hela planen? (Du kan ångra med Ångra-knappen.)')) return;
     pushUndo(snapshot());
     state.objects = [];
-    selected = null;
+    selected = null; resetLabelCount();
     // Den som rensar börjar på något nytt: släpp kopplingen till den sparade
     // övningen så att den inte skrivs över av misstag (den finns kvar i Mina övningar).
     const was = loadedName;
@@ -1106,7 +1191,7 @@
   // "Fingeravtryck" av det som sparas, för att se om något ändrats sedan sparning.
   // Talen avrundas så att små räkneavvikelser inte räknas som ändringar.
   const sigOf = x => JSON.stringify(
-    { objects:x.objects || [], view:x.view || 'full', rot:x.rot || 0, desc:x.desc || '', roles:x.roles !== false },
+    { objects:x.objects || [], view:x.view || 'full', rot:x.rot || 0, desc:x.desc || '' },
     (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v);
   const contentSig = () => sigOf(state);
 
@@ -1156,7 +1241,7 @@
     const list = loadSaved();
     const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
     const item = { name, view:state.view, rot:state.rot || 0, objects:state.objects,
-                   desc:state.desc || '', descGen:state.descGen || '', roles:state.roles !== false,
+                   desc:state.desc || '', descGen:state.descGen || '', labels:2,
                    updated:Date.now() };
     if (i >= 0){
       const isOpen = loadedName && loadedName.toLowerCase() === name.toLowerCase();
@@ -1185,7 +1270,7 @@
     if (hasUnsaved() && !confirm('Du har osparade ändringar. Vill du börja på en ny övning ändå? Det som inte är sparat försvinner.')) return;
     pushUndo(snapshot());
     state.objects = []; selected = null;
-    detachFromSaved();
+    detachFromSaved(); resetLabelCount();
     state.desc = ''; state.descGen = ''; syncDescUI();
     render();
   });
@@ -1218,10 +1303,12 @@
         if (!confirm(msg)) return;
       }
       pushUndo(snapshot());
-      state.objects = JSON.parse(JSON.stringify(x.objects || []));
+      const copy = JSON.parse(JSON.stringify(x));
+      migrateRoles(copy);
+      state.objects = copy.objects || [];
       state.name = x.name; nameInput.value = x.name; loadedName = x.name; selected = null;
-      state.rot = x.rot || 0;
-      state.desc = x.desc || ''; state.descGen = x.descGen || ''; state.roles = x.roles !== false; syncDescUI();
+      state.rot = x.rot || 0; resetLabelCount();
+      state.desc = x.desc || ''; state.descGen = x.descGen || ''; syncDescUI();
       setView(x.view || 'full');
       savedSig = contentSig();   // efter ritningen, då pilarnas lägen är uträknade
       persistCurrent();
@@ -1292,6 +1379,7 @@
       case 'player':
         if (o.team !== 'home' && o.team !== 'away') return null;
         out.team = o.team; out.label = str(o.label, 3);
+        if (o.pos === true) out.pos = true;
         return out;
       case 'ball': case 'cone':
         return out;
@@ -1325,13 +1413,14 @@
       }
     }
     const objects = pairs.map(pc => pc[1]);
+    migrateRoles({ objects, labels:x.labels, roles:x.roles });
     // Gör stegnumren sammanhängande (1, 2, 3 …) utan att ändra ordningen
     const arrows = objects.filter(o => o.type === 'arrow' && o.step);
     const used = [...new Set(arrows.map(a => a.step))].sort((a,b) => a-b);
     for (const a of arrows) a.step = used.indexOf(a.step) + 1;
     return {
       name, view: x.view === 'half' ? 'half' : 'full', rot: angle(x.rot), objects,
-      desc: str(x.desc, 20000), descGen: str(x.descGen, 20000), roles: x.roles !== false,
+      desc: str(x.desc, 20000), descGen: str(x.descGen, 20000), labels: 2,
       updated: isNum(x.updated) ? x.updated : Date.now()
     };
   }
@@ -1533,7 +1622,7 @@
       if (!L) return home ? 'en medspelare' : 'en motståndare';
       const dup = players.filter(q => q.team === p.team && (q.label || '').trim().toUpperCase() === U).length > 1;
       // MV är alltid målvakt; övriga positionsbokstäver bara om de ska tolkas som positioner
-      const useRole = U === 'MV' || state.roles;
+      const useRole = U === 'MV' || p.pos;
       if (useRole && !/^\d+$/.test(L) && !dup && (home ? ROLE_HOME : ROLE_AWAY)[U]) return (home ? ROLE_HOME : ROLE_AWAY)[U];
       return home ? `spelare ${L}` : `motståndare ${L}`;
     }
@@ -1668,15 +1757,7 @@
 
   /* ================= Beskrivning: panel ================= */
   const descPanel = $('#descPanel'), descText = $('#descText');
-  const rolesToggle = $('#rolesToggle');
-  rolesToggle.addEventListener('change', () => {
-    state.roles = rolesToggle.checked;
-    // Uppdatera beskrivningen direkt om den inte har redigerats för hand
-    if (state.desc && state.desc === state.descGen) generateDesc(false);
-    persistCurrent();
-  });
   function syncDescUI(){
-    rolesToggle.checked = state.roles !== false;
     descText.value = state.desc || '';
     $('#btnDesc').classList.toggle('active', !descPanel.hidden);
   }
@@ -1721,9 +1802,19 @@
       nameInput.value = state.name;
       state.desc = typeof cur.desc === 'string' ? cur.desc : '';
       state.descGen = typeof cur.descGen === 'string' ? cur.descGen : '';
-      state.roles = cur.roles !== false;
+      if (cur.labels !== 2){
+        // Från äldre version: översätt etiketterna. Var övningen sparad oförändrad
+        // (fingeravtrycket hade då även med "roles"), räknas den fortfarande som sparad.
+        const oldSig = JSON.stringify(
+          { objects:cur.objects, view:cur.view || 'full', rot:cur.rot || 0, desc:cur.desc || '', roles:cur.roles !== false },
+          (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+        const wasSaved = savedSig === oldSig;
+        migrateRoles(cur);
+        if (wasSaved) savedSig = contentSig();
+      }
     }
   } catch(_){}
+  renderLabelChips();
   syncDescUI();
   drawField();
   setView(state.view);
