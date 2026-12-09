@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Innebandy – Taktiktavla</title>
+<style>
+  :root{
+    --bg:#eef2f6; --panel:#ffffff; --line:#d7dee6; --text:#1d2733; --muted:#6b7785;
+    --accent:#1f6feb; --accent-soft:#e8f0fe; --danger:#d62828;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);background:var(--bg);
+    height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+  }
+  button{font:inherit;color:inherit}
+  /* ---------- Header ---------- */
+  header{
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;
+    padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);
+  }
+  header h1{font-size:18px;margin:0 8px 0 0;white-space:nowrap}
+  header h1 span{color:var(--accent)}
+  .spacer{flex:1}
+  .btn{
+    border:1px solid var(--line);background:#fff;border-radius:9px;
+    padding:8px 13px;font-size:14px;cursor:pointer;min-height:38px;white-space:nowrap;
+  }
+  .btn:hover{background:#f5f7fa}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#185bc4}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:8px 13px;font-size:14px;cursor:pointer;min-height:38px}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.active{background:var(--accent-soft);color:#0b3d91;font-weight:600}
+  #name{
+    border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:14px;
+    min-height:38px;width:220px;max-width:100%;
+  }
+  #name:focus,#label:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .save-status{font-size:12.5px;color:var(--muted);white-space:nowrap;min-width:150px;text-align:right}
+  .save-status[data-kind="saved"]{color:#15803d}
+  .save-status[data-kind="changed"]{color:#b45309;font-weight:600}
+
+  /* ---------- Layout ---------- */
+  .main{flex:1;display:flex;min-height:0}
+  .toolbar{
+    width:214px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+    overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:14px;
+  }
+  .group-title{
+    font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);
+    font-weight:700;margin:0 0 6px 2px;
+  }
+  .tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tool{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    padding:7px 4px;min-height:60px;border:1px solid var(--line);border-radius:10px;
+    background:#fff;font-size:12px;line-height:1.15;text-align:center;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .tool:hover{background:#f5f7fa}
+  .tool.active{background:var(--accent-soft);border-color:var(--accent);color:#0b3d91;font-weight:600}
+  .tool:disabled{opacity:.38;cursor:default;background:#fff}
+  .tool svg{width:26px;height:26px;flex:none}
+  .tool.danger{color:var(--danger)}
+  .label-box{display:flex;flex-direction:column;gap:6px}
+  .label-box label{font-size:12px;color:var(--muted)}
+  #label{
+    border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:15px;
+    width:100%;font-weight:600;
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{
+    border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;
+    font-size:13px;cursor:pointer;min-height:30px;
+  }
+  .chip:hover{background:#f5f7fa}
+  .label-box .check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text);cursor:pointer;margin-top:2px}
+  .check input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+  .step-row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--muted)}
+  .step-row .chip{min-width:36px;font-size:17px;font-weight:700;color:var(--text)}
+  .step-row .chip:disabled{opacity:.4;cursor:default;background:#fff}
+  #stepVal{min-width:24px;text-align:center;font-weight:700;font-size:15px;color:var(--text)}
+
+  /* ---------- Beskrivning ---------- */
+  .desc-panel{
+    width:340px;flex:none;background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;gap:10px;padding:12px;min-height:0;
+  }
+  .desc-panel[hidden]{display:none}
+  .desc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .desc-head h2{font-size:16px;margin:0}
+  #descText{
+    flex:1;min-height:160px;resize:none;border:1px solid var(--line);border-radius:9px;
+    padding:10px;font:inherit;font-size:14px;line-height:1.45;color:var(--text);
+  }
+  #descText:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .desc-note{font-size:12px;color:var(--muted);line-height:1.4}
+  .btn.active{background:var(--accent-soft);border-color:var(--accent);color:#0b3d91;font-weight:600}
+
+  .board{
+    flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;padding:14px;gap:8px;
+  }
+  #rink{
+    width:100%;height:100%;min-height:0;flex:1;display:block;
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    filter:drop-shadow(0 2px 6px rgba(20,40,70,.12));
+  }
+  /* Eget hårkors: mörkt med vit kant, så det syns mot både ljus och mörk bakgrund
+     (systemets hårkors inverterar färgerna och kan bli svårt att se). */
+  #rink.placing{
+    cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cg stroke-linecap='round'%3E%3Cpath d='M12 2v7M12 15v7M2 12h7M15 12h7' stroke='white' stroke-width='4'/%3E%3Cpath d='M12 2v7M12 15v7M2 12h7M15 12h7' stroke='%231d2733' stroke-width='2'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='1.6' fill='%231d2733' stroke='white' stroke-width='1'/%3E%3C/svg%3E") 12 12, crosshair;
+  }
+  #rink .obj{cursor:move}
+  #rink [data-handle], #rink [data-badge]{cursor:grab}
+  .hint{font-size:12.5px;color:var(--muted);text-align:center;flex:none}
+
+  /* ---------- Dialog ---------- */
+  dialog{
+    border:0;border-radius:14px;padding:0;width:min(520px,92vw);
+    box-shadow:0 20px 60px rgba(0,0,0,.25);color:var(--text);
+  }
+  dialog::backdrop{background:rgba(15,25,40,.45)}
+  .dlg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .dlg-head h2{margin:0;font-size:17px}
+  .dlg-body{padding:8px 18px 18px;max-height:60vh;overflow-y:auto}
+  .saved-item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f3}
+  .saved-item:last-child{border-bottom:0}
+  .saved-info{flex:1;min-width:0}
+  .saved-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .saved-date{font-size:12px;color:var(--muted)}
+  .empty{color:var(--muted);padding:18px 0;text-align:center}
+  .dlg-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
+  .dlg-foot .btn:disabled{opacity:.45;cursor:default;background:#fff}
+  .btn.small{padding:6px 11px;min-height:34px;font-size:13px}
+  .btn.danger{color:var(--danger)}
+
+  #toast{
+    position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
+    background:#1d2733;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:10;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ---------- Surfplatta stående / mindre skärmar ---------- */
+  @media (max-width:900px){
+    .main{flex-direction:column}
+    .toolbar{
+      order:2;width:auto;flex-direction:row;overflow-x:auto;overflow-y:hidden;
+      border-right:0;border-top:1px solid var(--line);padding:8px 10px;gap:16px;
+    }
+    .group{flex:none}
+    .tools{display:flex;gap:6px}
+    .tool{width:66px}
+    .label-box{width:190px}
+    .board{padding:8px}
+    #name{width:170px}
+    .desc-panel{order:1;width:auto;border-left:0;border-top:1px solid var(--line);max-height:40vh}
+    #descText{min-height:100px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Innebandy <span>Taktiktavla</span></h1>
+  <div class="seg" role="group" aria-label="Vy">
+    <button id="viewFull" class="active">Helplan</button>
+    <button id="viewHalf">Halvplan</button>
+  </div>
+  <div class="seg" id="rotSeg" role="group" aria-label="Rotera halvplan">
+    <button id="rotL" title="Rotera halvplanen 90° åt vänster">↺ 90°</button>
+    <button id="rotR" title="Rotera halvplanen 90° åt höger">↻ 90°</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="saveStatus" class="save-status" aria-live="polite"></span>
+  <input id="name" type="text" placeholder="Namn på övningen…" autocomplete="off">
+  <button class="btn primary" id="btnSave">Spara</button>
+  <button class="btn" id="btnOpen">Mina övningar</button>
+  <button class="btn" id="btnNew">Ny övning</button>
+  <button class="btn" id="btnDesc">Beskrivning</button>
+  <button class="btn" id="btnPng">Exportera PNG</button>
+</header>
+
+<div class="main">
+  <nav class="toolbar">
+    <div class="group">
+      <div class="group-title">Verktyg</div>
+      <div class="tools">
+        <button class="tool active" data-tool="select" title="Markera och flytta objekt">
+          <svg viewBox="0 0 24 24"><path d="M6 3l13 8.5-5.6 1.2L11 18.5z" fill="#1d2733"/></svg>Markera / flytta
+        </button>
+        <button class="tool" data-tool="text" title="Lägg till en textkommentar">
+          <svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v15" stroke="#1d2733" stroke-width="2.6" stroke-linecap="round"/></svg>Text
+        </button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Spelare</div>
+      <div class="tools">
+        <button class="tool" data-tool="home" title="Lägg ut medspelare">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#1f6feb" stroke="#0b3d91" stroke-width="1.5"/></svg>Medspelare
+        </button>
+        <button class="tool" data-tool="away" title="Lägg ut motståndare">
+          <svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#d62828" stroke-width="3.4" stroke-linecap="round"/></svg>Motståndare
+        </button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="label-box">
+        <label for="label">Etikett för nya spelare</label>
+        <input id="label" type="text" value="1" maxlength="3" autocomplete="off">
+        <div class="chips">
+          <button class="chip" data-label="MV">MV</button>
+          <button class="chip" data-label="A">A</button>
+          <button class="chip" data-label="B">B</button>
+          <button class="chip" data-label="C">C</button>
+          <button class="chip" data-label="F">F</button>
+          <button class="chip" data-label="1">1</button>
+          <button class="chip" data-label="">Ingen</button>
+        </div>
+        <label class="check" title="Ikryssad: B = back, C = center, F = forward (även VB, HB, VF, HF). Urkryssad: bokstäverna är bara namn och räknas upp automatiskt (A, B, C …). MV betyder alltid målvakt.">
+          <input type="checkbox" id="rolesToggle" checked> B, C, F = positioner
+        </label>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Boll &amp; redskap</div>
+      <div class="tools">
+        <button class="tool" data-tool="ball" title="Lägg ut boll">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#fff" stroke="#1d2733" stroke-width="2"/><circle cx="10" cy="10" r="1.1" fill="#1d2733"/><circle cx="14.5" cy="11" r="1.1" fill="#1d2733"/><circle cx="11.5" cy="14.5" r="1.1" fill="#1d2733"/></svg>Boll
+        </button>
+        <button class="tool" data-tool="cone" title="Lägg ut kon">
+          <svg viewBox="0 0 24 24"><path d="M12 3l6.5 15h-13z" fill="#ff7a00" stroke="#b34700" stroke-width="1.2" stroke-linejoin="round"/><path d="M3.5 19.5h17" stroke="#b34700" stroke-width="2" stroke-linecap="round"/></svg>Kon
+        </button>
+        <button class="tool" data-tool="smallgoal" title="Lägg ut småmål">
+          <svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="9" fill="#e5e9ee"/><path d="M4 8v9h16V8" fill="none" stroke="#1d2733" stroke-width="2.2" stroke-linejoin="round"/></svg>Småmål
+        </button>
+        <button class="tool" data-tool="hurdle" title="Lägg ut hinder">
+          <svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="4" rx="1" fill="#ffd400" stroke="#1d2733" stroke-width="1.3"/><path d="M6 13v6M18 13v6" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/></svg>Hinder
+        </button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Pilar (dra för att rita)</div>
+      <div class="tools">
+        <button class="tool" data-tool="arrow-run" title="Löpning utan boll – heldragen pil">
+          <svg viewBox="0 0 24 24"><path d="M3 19L17 7" stroke="#1d2733" stroke-width="2.2" stroke-linecap="round"/><path d="M21 4l-2.3 7.2-4.9-4.6z" fill="#1d2733"/></svg>Löpning utan boll
+        </button>
+        <button class="tool" data-tool="arrow-dribble" title="Löpning med boll – vågig pil">
+          <svg viewBox="0 0 24 24"><path d="M3 19c2-1 0-4 2.5-5s2 2 4.5 1-0.5-4 2-5 2 2 4.5 1" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/><path d="M21 4l-2.3 7.2-4.9-4.6z" fill="#1d2733"/></svg>Löpning med boll
+        </button>
+        <button class="tool" data-tool="arrow-pass" title="Passning – streckad pil">
+          <svg viewBox="0 0 24 24"><path d="M3 19L17 7" stroke="#1d2733" stroke-width="2.2" stroke-dasharray="3 2.4"/><path d="M21 4l-2.3 7.2-4.9-4.6z" fill="#1d2733"/></svg>Passning
+        </button>
+        <button class="tool" data-tool="arrow-shot" title="Skott – dubbel pil">
+          <svg viewBox="0 0 24 24"><path d="M2.6 17.3L15.4 6.4M4.4 19.4L17.2 8.5" stroke="#1d2733" stroke-width="1.7" stroke-linecap="round"/><path d="M21.5 3.5l-2.2 8.2-6.2-6z" fill="#1d2733"/></svg>Skott
+        </button>
+      </div>
+      <div class="step-row" title="Ordningen för markerad pil. Samma nummer = sker samtidigt.">
+        <span>Steg för pil</span>
+        <button class="chip" id="stepDown" aria-label="Tidigare steg">−</button>
+        <span id="stepVal">–</span>
+        <button class="chip" id="stepUp" aria-label="Senare steg">+</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Redigera</div>
+      <div class="tools">
+        <button class="tool" id="btnUndo" title="Ångra senaste steget (Ctrl+Z)">
+          <svg viewBox="0 0 24 24"><path d="M9 7H4V2" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7A8 8 0 1 1 5 17" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/></svg>Ångra
+        </button>
+        <button class="tool" id="btnRedo" title="Gör om det du senast ångrade (Ctrl+Y)">
+          <svg viewBox="0 0 24 24"><path d="M15 7h5V2" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7A8 8 0 1 0 19 17" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/></svg>Gör om
+        </button>
+        <button class="tool" id="btnEdit" title="Ändra etikett eller text på markerat objekt">
+          <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="#1d2733" stroke-width="2" stroke-linejoin="round"/></svg>Ändra text
+        </button>
+        <button class="tool" id="btnRotL" title="Rotera markerat småmål/hinder 90° åt vänster">
+          <svg viewBox="0 0 24 24"><rect x="7" y="14" width="10" height="5" rx="1" fill="#ffd400" stroke="#1d2733" stroke-width="1.5"/><path d="M19 10A7.5 7.5 0 0 0 5 9" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/><path d="M2.5 6.5L5 10l3.5-2.3" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotera vänster
+        </button>
+        <button class="tool" id="btnRotR" title="Rotera markerat småmål/hinder 90° åt höger">
+          <svg viewBox="0 0 24 24"><rect x="7" y="14" width="10" height="5" rx="1" fill="#ffd400" stroke="#1d2733" stroke-width="1.5"/><path d="M5 10A7.5 7.5 0 0 1 19 9" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/><path d="M21.5 6.5L19 10l-3.5-2.3" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotera höger
+        </button>
+        <button class="tool danger" id="btnDelete" title="Radera markerat objekt (Delete)">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="#d62828" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>Radera markerat
+        </button>
+        <button class="tool danger" id="btnClear" title="Rensa hela planen">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="#d62828" stroke-width="2"/><path d="M9 9l6 6M15 9l-6 6" stroke="#d62828" stroke-width="2" stroke-linecap="round"/></svg>Rensa planen
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="board">
+    <svg id="rink" viewBox="-1.2 -1.2 42.4 22.4" preserveAspectRatio="xMidYMid meet">
+      <defs><clipPath id="viewClip"><rect id="clipRect" x="-1.2" y="-1.2" width="42.4" height="22.4"/></clipPath></defs>
+      <g clip-path="url(#viewClip)">
+        <g id="world">
+          <g id="field"></g>
+          <g id="objs" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif"></g>
+          <g id="ui"></g>
+        </g>
+      </g>
+    </svg>
+    <div class="hint">Tips: dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
+  </div>
+
+  <aside class="desc-panel" id="descPanel" hidden>
+    <div class="desc-head">
+      <h2>Beskrivning av övningen</h2>
+      <button class="btn small" id="descClose">Stäng</button>
+    </div>
+    <button class="btn primary" id="btnDescGen">Skapa från ritningen</button>
+    <textarea id="descText" placeholder="Tryck på &quot;Skapa från ritningen&quot; eller skriv själv…"></textarea>
+    <div class="desc-note">Du kan redigera texten fritt. Den sparas med övningen och följer med under bilden när du exporterar PNG.</div>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head">
+    <h2>Mina övningar</h2>
+    <button class="btn small" id="dlgClose">Stäng</button>
+  </div>
+  <div class="dlg-body" id="savedList"></div>
+  <div class="dlg-foot">
+    <button class="btn small" id="btnExportAll" title="Spara alla övningar i en fil, t.ex. som säkerhetskopia">Exportera alla</button>
+    <button class="btn small" id="btnImport" title="Lägg till övningar från en exporterad fil">Importera fil…</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+
+  const svg = $('#rink'), gWorld = $('#world'), gField = $('#field'), gObjs = $('#objs'), gUI = $('#ui');
+  const nameInput = $('#name'), labelInput = $('#label');
+
+  // Koordinater i meter. Planen är 40 x 20 m.
+  const VIEWS = { full:[-1.2,-1.2,42.4,22.4], half:[18.8,-1.2,22.4,22.4] };
+  const KEY_SAVED = 'innebandy-taktik-sparade-v1';
+  const KEY_CUR   = 'innebandy-taktik-aktuell-v1';
+  const INK = '#1d2733';
+
+  // desc = beskrivningstexten, descGen = senast genererade text (för att se om den redigerats)
+  // roles = true: bokstäverna B, C, F (m.fl.) tolkas som positioner, annars är de bara namn
+  let state = { name:'', view:'full', rot:0, objects:[], desc:'', descGen:'', roles:true };
+  // Rotation (grader medurs) gäller bara halvplan
+  const viewRot = () => state.view === 'half' ? (state.rot || 0) : 0;
+  let loadedName = null;
+  let savedSig = null;     // fingeravtryck av övningen som den senast sparades/öppnades
+  let tool = 'select';
+  let selected = null;
+  let undoStack = [];
+  let redoStack = [];
+  let drag = null;
+  let hoverSnap = null;   // förhandsvisad fästring vid hovring: { id, port } eller null
+  let lastTap = { id:null, t:0 };
+
+  const uid = () => Math.random().toString(36).slice(2,10);
+  const byId = id => state.objects.find(o => o.id === id);
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const r2 = v => Math.round(v*100)/100;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const snapshot = () => JSON.stringify(state.objects);
+
+  /* ================= Spelplan ================= */
+  function drawField(){
+    const L = '#5b6774', lw = 0.08;
+    let s = '';
+    s += `<rect x="-1.2" y="-1.2" width="42.4" height="22.4" fill="#ffffff"/>`;
+    s += `<rect x="0" y="0" width="40" height="20" rx="1" ry="1" fill="#f1f5f9" stroke="#2b3440" stroke-width="0.25"/>`;
+    // Mittlinje & mittpunkt
+    s += `<line x1="20" y1="0" x2="20" y2="20" stroke="${L}" stroke-width="${lw}"/>`;
+    s += `<circle cx="20" cy="10" r="0.18" fill="${L}"/>`;
+    for (const side of [0,1]){
+      const mx = (x,w=0) => side ? 40 - x - w : x;
+      // Målområde 4 x 5 m (bakre linje 2,85 m från sargen)
+      s += `<rect x="${mx(2.85,4)}" y="7.5" width="4" height="5" fill="none" stroke="${L}" stroke-width="${lw}"/>`;
+      // Målvaktsområde 1 x 2,5 m framför mållinjen (3,5 m från sargen)
+      s += `<rect x="${mx(3.5,1)}" y="8.75" width="1" height="2.5" fill="none" stroke="${L}" stroke-width="${lw}"/>`;
+      // Målbur 1,6 m bred, 0,65 m djup
+      s += `<rect x="${mx(2.85,0.65)}" y="9.2" width="0.65" height="1.6" fill="#fde4e2" stroke="#c62828" stroke-width="0.1"/>`;
+      // Tekningspunkter på mållinjens förlängning, 1,5 m från långsidan
+      s += `<circle cx="${mx(3.5)}" cy="1.5" r="0.15" fill="${L}"/>`;
+      s += `<circle cx="${mx(3.5)}" cy="18.5" r="0.15" fill="${L}"/>`;
+    }
+    gField.innerHTML = s;
+  }
+
+  /* ================= Objekt ================= */
+  function objSvg(o){
+    const id = `data-id="${o.id}" class="obj"`;
+    switch (o.type){
+      case 'player': {
+        const lab = esc(o.label || '');
+        if (o.team === 'home'){
+          const fs = (o.label||'').length > 2 ? 0.42 : 0.56;
+          return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${-viewRot()})">
+            <circle r="0.6" fill="#1f6feb" stroke="#0b3d91" stroke-width="0.08"/>
+            ${lab ? `<text text-anchor="middle" dy="0.35em" font-size="${fs}" font-weight="700" fill="#fff">${lab}</text>` : ''}
+          </g>`;
+        }
+        return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${-viewRot()})">
+          <circle r="0.62" fill="transparent"/>
+          <path d="M-0.42 -0.42L0.42 0.42M0.42 -0.42L-0.42 0.42" stroke="#d62828" stroke-width="0.2" stroke-linecap="round"/>
+          ${lab ? `<text x="0.42" y="-0.42" font-size="0.56" font-weight="700" fill="#d62828" stroke="#fff" stroke-width="0.16" paint-order="stroke" stroke-linejoin="round">${lab}</text>` : ''}
+        </g>`;
+      }
+      case 'ball':
+        return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${-viewRot()})">
+          <circle r="0.5" fill="transparent"/>
+          <circle r="0.24" fill="#fff" stroke="${INK}" stroke-width="0.06"/>
+          <circle cx="-0.07" cy="-0.06" r="0.04" fill="${INK}"/><circle cx="0.08" cy="-0.02" r="0.04" fill="${INK}"/><circle cx="0" cy="0.09" r="0.04" fill="${INK}"/>
+        </g>`;
+      case 'cone':
+        return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${-viewRot()})">
+          <circle r="0.5" fill="transparent"/>
+          <path d="M0 -0.42L0.32 0.28H-0.32Z" fill="#ff7a00" stroke="#b34700" stroke-width="0.05" stroke-linejoin="round"/>
+          <path d="M-0.42 0.32H0.42" stroke="#b34700" stroke-width="0.09" stroke-linecap="round"/>
+        </g>`;
+      case 'smallgoal':
+        return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${o.rot||0})">
+          <rect x="-0.7" y="-0.45" width="1.4" height="0.9" fill="transparent"/>
+          <rect x="-0.6" y="-0.3" width="1.2" height="0.6" fill="#e5e9ee"/>
+          <path d="M-0.6 -0.3V0.3H0.6V-0.3" fill="none" stroke="${INK}" stroke-width="0.1" stroke-linejoin="round"/>
+        </g>`;
+      case 'hurdle':
+        return `<g ${id} transform="translate(${r2(o.x)} ${r2(o.y)}) rotate(${o.rot||0})">
+          <rect x="-0.8" y="-0.35" width="1.6" height="0.7" fill="transparent"/>
+          <rect x="-0.7" y="-0.1" width="1.4" height="0.2" rx="0.04" fill="#ffd400" stroke="${INK}" stroke-width="0.05"/>
+          <path d="M-0.55 -0.22V0.22M0.55 -0.22V0.22" stroke="${INK}" stroke-width="0.08" stroke-linecap="round"/>
+        </g>`;
+      case 'text':
+        return `<g ${id}><text x="${r2(o.x)}" y="${r2(o.y)}" transform="rotate(${-viewRot()} ${r2(o.x)} ${r2(o.y)})" text-anchor="middle" dy="0.35em" font-size="0.75" font-weight="600" fill="${INK}" stroke="#fff" stroke-width="0.22" paint-order="stroke" stroke-linejoin="round">${esc(o.text)}</text></g>`;
+      case 'arrow':
+        return arrowSvg(o);
+    }
+    return '';
+  }
+
+  // Pilens mittpunkt (på kurvan). Rak pil = mitten av sträckan.
+  function arrowMid(o){
+    return o.mx != null ? { x:o.mx, y:o.my } : { x:(o.x1+o.x2)/2, y:(o.y1+o.y2)/2 };
+  }
+  // Pilen är en kvadratisk Bézierkurva som går genom mittpunkten.
+  function arrowGeom(o){
+    const m = arrowMid(o);
+    const c = { x:2*m.x - (o.x1+o.x2)/2, y:2*m.y - (o.y1+o.y2)/2 };
+    const N = 60, pts = [], len = [0];
+    for (let i = 0; i <= N; i++){
+      const t = i/N, u = 1 - t;
+      pts.push({ x:u*u*o.x1 + 2*u*t*c.x + t*t*o.x2, y:u*u*o.y1 + 2*u*t*c.y + t*t*o.y2 });
+      if (i) len.push(len[i-1] + Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y));
+    }
+    return { c, pts, len, L:len[N] };
+  }
+  // Punkt och riktning vid sträckan s längs kurvan
+  function pointAt(g, s){
+    s = clamp(s, 0, g.L);
+    let i = 1;
+    while (i < g.len.length - 1 && g.len[i] < s) i++;
+    const a = g.pts[i-1], b = g.pts[i];
+    const seg = (g.len[i] - g.len[i-1]) || 1e-6, f = (s - g.len[i-1]) / seg;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx,dy) || 1e-6;
+    return { x:a.x + dx*f, y:a.y + dy*f, tx:dx/d, ty:dy/d };
+  }
+
+  // Stegnummer: rund bricka en bit in på pilen, vid sidan av linjen.
+  // o.bo = {x,y} är en förskjutning som användaren har dragit brickan till.
+  function badgePos(o, g){
+    g = g || arrowGeom(o);
+    const s = clamp(g.L * 0.3, Math.min(1.0, g.L*0.5), g.L*0.5);
+    const p = pointAt(g, s);
+    const off = o.bo || { x:0, y:0 };
+    return { x: p.x + p.ty*0.6 + off.x, y: p.y - p.tx*0.6 + off.y };
+  }
+  function stepBadge(o, g){
+    if (!o.step) return '';
+    const b = badgePos(o, g);
+    return `<g data-badge="${o.id}" transform="translate(${r2(b.x)} ${r2(b.y)}) rotate(${-viewRot()})">
+      <circle r="0.6" fill="transparent"/>
+      <circle r="0.38" fill="#fff" stroke="${INK}" stroke-width="0.07"/>
+      <text text-anchor="middle" dy="0.35em" font-size="0.46" font-weight="700" fill="${INK}">${o.step}</text>
+    </g>`;
+  }
+  const arrowsOf = () => state.objects.filter(o => o.type === 'arrow');
+  const nextStep = () => arrowsOf().reduce((m, a) => Math.max(m, a.step || 0), 0) + 1;
+  // Pilar utan steg (t.ex. från äldre sparade övningar) får steg i ritordning
+  function ensureSteps(){
+    let n = arrowsOf().reduce((m, a) => Math.max(m, a.step || 0), 0);
+    for (const a of arrowsOf()) if (!a.step) a.step = ++n;
+  }
+  /* ---------- Snäpp: pilar som sitter fast i spelare ----------
+     o.a1 / o.a2 = id på spelaren som pilens start/slut sitter fast i.
+     x1/y1/x2/y2 räknas om vid varje ritning, så resten av programmet
+     (beskrivning, export) kan läsa koordinaterna som vanligt. */
+  const SNAP_R = 1.1;      // hur nära en spelare änden måste dras för att snäppa fast
+  const ATTACH_R = 0.8;    // pilen börjar/slutar vid kanten av spelarens ring
+  const LANE_GAP = 0.55;   // avstånd mellan parallella pilar mellan samma två spelare
+  const SNAP_C = '#16a34a';
+  // o.p1 / o.p2 = vald fästpunkt (0–7) på ringen, var 45:e grad räknat på planen.
+  // Saknas den väljs punkten automatiskt i riktning mot pilens andra ände.
+  const CENTER_R = 0.5;    // drar man änden så här nära spelarens mitt blir fästet automatiskt
+  const isPort = k => Number.isInteger(k) && k >= 0 && k < 8;
+  const portPos = (C, k) => ({ x:C.x + Math.cos(k*Math.PI/4)*ATTACH_R, y:C.y + Math.sin(k*Math.PI/4)*ATTACH_R });
+  const playerById = id => { const o = id && byId(id); return o && o.type === 'player' ? o : null; };
+  function playerAt(p, excludeId){
+    let best = null, bd = SNAP_R;
+    for (const o of state.objects){
+      if (o.type !== 'player' || o.id === excludeId) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d <= bd){ bd = d; best = o; }
+    }
+    return best;
+  }
+  function resolveArrows(){
+    const arrows = arrowsOf();
+    for (const a of arrows){
+      if (a.a1 && !playerById(a.a1)) delete a.a1;
+      if (a.a2 && !playerById(a.a2)) delete a.a2;
+      if (a.a1 && a.a1 === a.a2) delete a.a2;
+      if (!a.a1 || !isPort(a.p1)) delete a.p1;
+      if (!a.a2 || !isPort(a.p2)) delete a.p2;
+    }
+    // Raka pilar mellan samma två spelare läggs bredvid varandra som körfält:
+    // varje pil förskjuts åt sitt eget högerhåll.
+    const lanes = new Map(), laneOff = new Map();
+    for (const a of arrows){
+      // Bara pilar med automatiska fästen; valda punkter har användaren redan bestämt
+      if (!a.a1 || !a.a2 || a.mx != null || a.p1 != null || a.p2 != null) continue;
+      const k = a.a1 < a.a2 ? a.a1 + '|' + a.a2 : a.a2 + '|' + a.a1;
+      if (!lanes.has(k)) lanes.set(k, []);
+      lanes.get(k).push(a);
+    }
+    for (const [k, g] of lanes){
+      if (g.length < 2) continue;
+      const lo = k.split('|')[0], bySt = (x, y) => (x.step || 0) - (y.step || 0);
+      const ordered = g.filter(a => a.a1 !== lo).sort(bySt).concat(g.filter(a => a.a1 === lo).sort(bySt));
+      ordered.forEach((a, i) => {
+        const c = clamp((i - (ordered.length - 1) / 2) * LANE_GAP, -0.7, 0.7);
+        laneOff.set(a.id, a.a1 === lo ? c : -c);
+      });
+    }
+    for (const a of arrows){
+      const C1 = playerById(a.a1), C2 = playerById(a.a2);
+      if (!C1 && !C2) continue;
+      let e1 = { x:a.x1, y:a.y1 }, e2 = { x:a.x2, y:a.y2 };
+      // Valda fästpunkter först; automatiska ändar siktar sedan mot andra änden
+      if (C1 && a.p1 != null) e1 = portPos(C1, a.p1);
+      if (C2 && a.p2 != null) e2 = portPos(C2, a.p2);
+      const auto1 = C1 && a.p1 == null, auto2 = C2 && a.p2 == null;
+      if (a.mx == null){
+        const off = laneOff.get(a.id) || 0, s = Math.sqrt(ATTACH_R*ATTACH_R - off*off);
+        const A = auto1 ? C1 : e1, B = auto2 ? C2 : e2;
+        let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+        if (d < 1e-6){ dx = 1; dy = 0; d = 1; }
+        const ux = dx/d, uy = dy/d, nx = -uy, ny = ux;
+        if (auto1) e1 = { x:C1.x + ux*s + nx*off, y:C1.y + uy*s + ny*off };
+        if (auto2) e2 = { x:C2.x - ux*s + nx*off, y:C2.y - uy*s + ny*off };
+      } else {
+        // Böjd pil: fäst på ringen i riktning mot pilens mittpunkt
+        const toward = C => {
+          const dx = a.mx - C.x, dy = a.my - C.y, d = Math.hypot(dx, dy) || 1;
+          return { x:C.x + dx/d*ATTACH_R, y:C.y + dy/d*ATTACH_R };
+        };
+        if (auto1) e1 = toward(C1);
+        if (auto2) e2 = toward(C2);
+        // Behåll böjningen när ändarna flyttas
+        a.mx += ((e1.x - a.x1) + (e2.x - a.x2)) / 2;
+        a.my += ((e1.y - a.y1) + (e2.y - a.y2)) / 2;
+      }
+      a.x1 = e1.x; a.y1 = e1.y; a.x2 = e2.x; a.y2 = e2.y;
+    }
+  }
+  // Fäst en pilände i en spelare: nära mitten = automatiskt fäste,
+  // annars den av ringens 8 punkter som ligger närmast pekaren.
+  function attachEnd(o, h, pl, p){
+    o['a'+h] = pl.id;
+    const dx = p.x - pl.x, dy = p.y - pl.y;
+    if (Math.hypot(dx, dy) < CENTER_R) delete o['p'+h];
+    else o['p'+h] = ((Math.round(Math.atan2(dy, dx) / (Math.PI/4))) % 8 + 8) % 8;
+  }
+  // Flytta en pilände dit pekaren är: snäpp fast i en spelare om den är nära,
+  // annars (rak pil) snäpp till exakt vågrätt/lodrätt om den nästan är det.
+  function moveArrowEnd(o, h, p){
+    const other = h === '1' ? '2' : '1';
+    const old = { x:o['x'+h], y:o['y'+h] };
+    drag.guide = null;
+    const pl = playerAt(p, o['a'+other]);
+    if (pl){ attachEnd(o, h, pl, p); return; }   // resolveArrows räknar ut exakt läge
+    delete o['a'+h]; delete o['p'+h];
+    const q = { x:p.x, y:p.y };
+    if (o.mx == null){
+      const Q = playerById(o['a'+other]) || { x:o['x'+other], y:o['y'+other] };
+      const dx = q.x - Q.x, dy = q.y - Q.y, L = Math.hypot(dx, dy);
+      const tol = Math.min(0.45, L * 0.09);
+      if (L > 1){
+        if (Math.abs(dy) < tol && Math.abs(dy) <= Math.abs(dx)){ q.y = Q.y; drag.guide = { y:Q.y }; }
+        else if (Math.abs(dx) < tol){ q.x = Q.x; drag.guide = { x:Q.x }; }
+      }
+    }
+    o['x'+h] = q.x; o['y'+h] = q.y;
+    if (o.mx != null){ o.mx += (q.x - old.x)/2; o.my += (q.y - old.y)/2; }
+  }
+
+  // Ta bort luckor i numreringen (efter att en pil raderats)
+  function compactSteps(){
+    const used = [...new Set(arrowsOf().map(a => a.step))].sort((a,b) => a-b);
+    for (const a of arrowsOf()) a.step = used.indexOf(a.step) + 1;
+  }
+
+  function arrowSvg(o){
+    const g = arrowGeom(o);
+    const L = g.L || 0.001;
+    const head = Math.min(0.55, L*0.5), hw = 0.27, sw = 0.11;
+    const end = pointAt(g, L);
+    const ux = end.tx, uy = end.ty, nx = -uy, ny = ux;
+    const bx = o.x2 - ux*head, by = o.y2 - uy*head;
+    const bodyLen = Math.max(0, L - head);
+    let d = `M${r2(o.x1)} ${r2(o.y1)}`;
+    if (o.kind === 'dribble'){
+      const wl = Math.max(0, bodyLen - 0.15), amp = 0.22, per = 0.9;
+      for (let t = 0.08; t < wl; t += 0.08){
+        const p = pointAt(g, t);
+        const env = Math.min(1, t/0.3, (wl - t)/0.3);
+        const s = amp * env * Math.sin(2*Math.PI*t/per);
+        d += ` L${r2(p.x - p.ty*s)} ${r2(p.y + p.tx*s)}`;
+      }
+    } else if (o.mx != null){
+      for (let t = 0.15; t < bodyLen; t += 0.15){
+        const p = pointAt(g, t);
+        d += ` L${r2(p.x)} ${r2(p.y)}`;
+      }
+    }
+    d += ` L${r2(bx)} ${r2(by)}`;
+    const hit = `<path d="M${r2(o.x1)} ${r2(o.y1)}Q${r2(g.c.x)} ${r2(g.c.y)} ${r2(o.x2)} ${r2(o.y2)}" stroke="transparent" stroke-width="0.9" stroke-linecap="round" fill="none"/>`;
+
+    if (o.kind === 'shot'){
+      // Skott: två parallella streck och en bredare pilspets
+      const off = 0.14, shw = 0.38;
+      const sides = [off, -off].map(k => {
+        let p0 = pointAt(g, 0), s = `M${r2(p0.x - p0.ty*k)} ${r2(p0.y + p0.tx*k)}`;
+        for (let t = 0.15; t < bodyLen; t += 0.15){
+          const p = pointAt(g, t);
+          s += ` L${r2(p.x - p.ty*k)} ${r2(p.y + p.tx*k)}`;
+        }
+        return s + ` L${r2(bx + nx*k)} ${r2(by + ny*k)}`;
+      });
+      const spts = `${r2(o.x2)},${r2(o.y2)} ${r2(bx+nx*shw)},${r2(by+ny*shw)} ${r2(bx-nx*shw)},${r2(by-ny*shw)}`;
+      return `<g data-id="${o.id}" class="obj">${hit}
+        ${sides.map(s => `<path d="${s}" fill="none" stroke="${INK}" stroke-width="0.09" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}
+        <polygon points="${spts}" fill="${INK}"/>
+      </g>`;
+    }
+
+    const dash = o.kind === 'pass' ? ' stroke-dasharray="0.35 0.25"' : '';
+    const pts = `${r2(o.x2)},${r2(o.y2)} ${r2(bx+nx*hw)},${r2(by+ny*hw)} ${r2(bx-nx*hw)},${r2(by-ny*hw)}`;
+    return `<g data-id="${o.id}" class="obj">${hit}
+      <path d="${d}" fill="none" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash}/>
+      <polygon points="${pts}" fill="${INK}"/>
+    </g>`;
+  }
+
+  function render(){
+    ensureSteps();
+    resolveArrows();
+    // Pilar ritas underst så att de inte täcker spelarnas nummer
+    const ordered = state.objects.filter(o => o.type === 'arrow')
+      .concat(state.objects.filter(o => o.type !== 'arrow'));
+    // Stegsiffrorna ritas överst så att de alltid syns och går att dra
+    gObjs.innerHTML = ordered.map(objSvg).join('') + arrowsOf().map(a => stepBadge(a)).join('');
+    renderUI();
+    updateButtons();
+    persistCurrent();
+  }
+
+  // Grön ring med ringens 8 fästpunkter. port = vald punkt (större och fylld),
+  // null = automatiskt fäste (spelarens egen cirkel markeras i stället).
+  function snapRing(pl, port){
+    let s = `<circle cx="${r2(pl.x)}" cy="${r2(pl.y)}" r="${ATTACH_R}" fill="${SNAP_C}" fill-opacity="0.12" stroke="${SNAP_C}" stroke-width="0.1" pointer-events="none"/>`;
+    if (port == null)
+      s += `<circle cx="${r2(pl.x)}" cy="${r2(pl.y)}" r="0.66" fill="none" stroke="${SNAP_C}" stroke-width="0.14" pointer-events="none"/>`;
+    for (let k = 0; k < 8; k++){
+      const q = portPos(pl, k), on = port === k;
+      s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${on ? 0.26 : 0.15}" fill="${on ? SNAP_C : '#fff'}" stroke="${on ? '#fff' : SNAP_C}" stroke-width="0.07" pointer-events="none"/>`;
+    }
+    return s;
+  }
+
+  // Förhandsvisning när man hovrar med musen nära en spelare med ett pilverktyg valt
+  function updateHover(e){
+    let next = null;
+    if (!drag && e && e.pointerType === 'mouse' && tool.startsWith('arrow-')){
+      const p = svgPoint(e), pl = playerAt(p);
+      if (pl){
+        const tmp = {};
+        attachEnd(tmp, '1', pl, p);
+        next = { id:pl.id, port: tmp.p1 ?? null };
+      }
+    }
+    if (JSON.stringify(next) === JSON.stringify(hoverSnap)) return;
+    hoverSnap = next;
+    renderUI();
+  }
+  svg.addEventListener('pointerleave', () => updateHover(null));
+
+  function renderUI(){
+    const o = selected && byId(selected);
+    let s = '';
+    const hp = hoverSnap && !drag && playerById(hoverSnap.id);
+    if (hp) s += snapRing(hp, hoverSnap.port);
+    if (!o){ gUI.innerHTML = s; return; }
+    const C = '#f59e0b';
+    if (o.type === 'arrow'){
+      const dragging = drag && (drag.mode === 'handle' || drag.mode === 'new-arrow');
+      if (dragging){
+        // Tydlig signal medan man drar: grön ring runt spelare som pilen sitter fast i
+        for (const h of ['1','2']){
+          const pl = playerById(o['a'+h]);
+          if (pl) s += snapRing(pl, o['p'+h] ?? null);
+        }
+        // Hjälplinje när pilen snäppt till vågrätt/lodrätt
+        const gd = drag.guide;
+        if (gd) s += gd.y != null
+          ? `<line x1="-1" y1="${r2(gd.y)}" x2="41" y2="${r2(gd.y)}" stroke="${SNAP_C}" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`
+          : `<line x1="${r2(gd.x)}" y1="-1" x2="${r2(gd.x)}" y2="21" stroke="${SNAP_C}" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`;
+        // Hjälplinje när pilen snäppt till rak
+        if (drag.h === 'm' && o.mx == null){
+          const dx = o.x2 - o.x1, dy = o.y2 - o.y1, d = Math.hypot(dx, dy) || 1, ex = dx/d*1.2, ey = dy/d*1.2;
+          s += `<line x1="${r2(o.x1-ex)}" y1="${r2(o.y1-ey)}" x2="${r2(o.x2+ex)}" y2="${r2(o.y2+ey)}" stroke="${SNAP_C}" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`;
+        }
+      }
+      // Ändpunkterna kan bara dras med Markera-verktyget, så att en ny pil
+      // kan ritas från samma spelare utan att ta tag i den förra pilen.
+      // Fastsnäppt ände = fylld grön prick, fri ände = ihålig.
+      for (const h of (tool === 'select' ? ['1','2'] : [])){
+        const on = !!o['a'+h];
+        s += `<g data-handle="${h}"><circle cx="${r2(o['x'+h])}" cy="${r2(o['y'+h])}" r="0.65" fill="transparent"/>
+          <circle cx="${r2(o['x'+h])}" cy="${r2(o['y'+h])}" r="0.3" fill="${on ? SNAP_C : '#fff'}" stroke="${on ? '#fff' : C}" stroke-width="${on ? 0.08 : 0.1}"/></g>`;
+      }
+      // Mittnod för att böja pilen (grön när den snäppt till rak under dragning)
+      const m = arrowMid(o);
+      const straightNow = dragging && drag.h === 'm' && o.mx == null;
+      s += `<g data-handle="m"><circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="0.65" fill="transparent"/>
+        <circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="${straightNow ? 0.32 : 0.26}" fill="${straightNow ? SNAP_C : C}" stroke="#fff" stroke-width="0.08"/></g>`;
+    } else if (o.type === 'text'){
+      const el = gObjs.querySelector(`[data-id="${o.id}"]`);
+      if (el){
+        const b = el.getBBox();
+        s += `<rect x="${b.x-0.2}" y="${b.y-0.15}" width="${b.width+0.4}" height="${b.height+0.3}" rx="0.2" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
+      }
+    } else {
+      const r = (o.type === 'smallgoal' || o.type === 'hurdle') ? 1 : (o.type === 'ball' ? 0.55 : 0.9);
+      s += `<circle cx="${r2(o.x)}" cy="${r2(o.y)}" r="${r}" fill="none" stroke="${C}" stroke-width="0.07" stroke-dasharray="0.25 0.15" pointer-events="none"/>`;
+    }
+    gUI.innerHTML = s;
+  }
+
+  function updateButtons(){
+    const o = selected && byId(selected);
+    $('#btnUndo').disabled = undoStack.length === 0;
+    $('#btnRedo').disabled = redoStack.length === 0;
+    $('#btnDelete').disabled = !o;
+    $('#btnEdit').disabled = !(o && (o.type === 'player' || o.type === 'text'));
+    const canRotate = !!(o && (o.type === 'smallgoal' || o.type === 'hurdle'));
+    $('#btnRotL').disabled = !canRotate;
+    $('#btnRotR').disabled = !canRotate;
+    $('#btnClear').disabled = state.objects.length === 0;
+    const isArrow = !!(o && o.type === 'arrow');
+    $('#stepDown').disabled = !isArrow || o.step <= 1;
+    $('#stepUp').disabled = !isArrow;
+    $('#stepVal').textContent = isArrow ? o.step : '–';
+  }
+
+  /* ================= Ångra ================= */
+  // Varje ny ändring sparar läget före ändringen. En ny ändring gör att
+  // det som ångrats inte längre kan göras om (som i andra program).
+  function pushUndo(snap){
+    undoStack.push(snap);
+    if (undoStack.length > 150) undoStack.shift();
+    redoStack = [];
+  }
+  function undo(){
+    if (!undoStack.length) return;
+    redoStack.push(snapshot());
+    state.objects = JSON.parse(undoStack.pop());
+    if (selected && !byId(selected)) selected = null;
+    render();
+  }
+  function redo(){
+    if (!redoStack.length) return;
+    undoStack.push(snapshot());
+    state.objects = JSON.parse(redoStack.pop());
+    if (selected && !byId(selected)) selected = null;
+    render();
+  }
+
+  /* ================= Verktyg ================= */
+  function setTool(t){
+    tool = t;
+    if (!t.startsWith('arrow-')) hoverSnap = null;
+    $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+    svg.classList.toggle('placing', t !== 'select');
+    renderUI();
+  }
+  $$('.tool[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+  $$('.chip[data-label]').forEach(c => c.addEventListener('click', () => { labelInput.value = c.dataset.label; }));
+
+  function svgPoint(e){
+    const p = svg.createSVGPoint();
+    p.x = e.clientX; p.y = e.clientY;
+    const q = p.matrixTransform(gWorld.getScreenCTM().inverse());
+    return { x:q.x, y:q.y };
+  }
+
+  function placeObject(t, p){
+    const o = { id:uid(), x:clamp(p.x,0,40), y:clamp(p.y,0,20) };
+    if (t === 'home' || t === 'away'){
+      o.type = 'player'; o.team = t;
+      const lab = labelInput.value.trim().slice(0,3);
+      o.label = lab;
+      if (/^\d+$/.test(lab)) labelInput.value = String(Number(lab) + 1);
+      // Bokstäver som namn räknas upp: A → B → C … (inte när de betyder positioner)
+      else if (!state.roles && /^[A-Ya-y]$/.test(lab)) labelInput.value = String.fromCharCode(lab.charCodeAt(0) + 1);
+    } else {
+      o.type = t;
+      if (t === 'smallgoal' || t === 'hurdle') o.rot = 0;
+    }
+    state.objects.push(o);
+    return o;
+  }
+
+  function editObject(o){
+    if (!o) return;
+    if (o.type === 'player'){
+      const v = prompt('Nummer eller bokstav (t.ex. 7, C, F, B, MV):', o.label || '');
+      if (v === null) return;
+      pushUndo(snapshot());
+      o.label = v.trim().slice(0,3);
+    } else if (o.type === 'text'){
+      const v = prompt('Ändra kommentar:', o.text);
+      if (v === null) return;
+      pushUndo(snapshot());
+      if (v.trim()) o.text = v.trim();
+      else { state.objects = state.objects.filter(x => x !== o); selected = null; }
+    } else return;
+    render();
+  }
+
+  function deleteSelected(){
+    if (!selected) return;
+    pushUndo(snapshot());
+    const wasArrow = byId(selected)?.type === 'arrow';
+    state.objects = state.objects.filter(o => o.id !== selected);
+    if (wasArrow) compactSteps();
+    selected = null;
+    render();
+  }
+
+  function changeStep(o, value){
+    if (!o || o.type !== 'arrow') return;
+    const v = Math.max(1, Math.min(99, value));
+    if (v === o.step) return;
+    pushUndo(snapshot());
+    o.step = v;
+    render();
+  }
+
+  /* ================= Pekare (mus & touch) ================= */
+  svg.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    hoverSnap = null;
+    const p = svgPoint(e);
+    const hEl = e.target.closest('[data-handle]');
+    const oEl = e.target.closest('[data-id]');
+    const bEl = e.target.closest('[data-badge]');
+    const before = snapshot();
+
+    if (bEl && !(hEl && selected)){
+      // Stegsiffran: dra för att flytta den, dubbelklicka för att lägga tillbaka den
+      const o = byId(bEl.dataset.badge);
+      selected = o.id;
+      const now = Date.now();
+      if (lastTap.id === 'badge:' + o.id && now - lastTap.t < 450){
+        lastTap = { id:null, t:0 };
+        if (o.bo){ pushUndo(before); delete o.bo; }
+        render();
+        return;
+      }
+      lastTap = { id:'badge:' + o.id, t:now };
+      drag = { mode:'badge', id:o.id, start:p, orig:{ ...(o.bo || { x:0, y:0 }) }, before, moved:false };
+    } else if (hEl && selected){
+      drag = { mode:'handle', h:hEl.dataset.handle, before, moved:false };
+    } else if (tool.startsWith('arrow-')){
+      const o = { id:uid(), type:'arrow', kind:tool.slice(6), x1:p.x, y1:p.y, x2:p.x, y2:p.y, step:nextStep() };
+      // Börjar man rita på en spelare sitter pilen fast i hen direkt
+      const startPl = playerAt(p);
+      if (startPl) attachEnd(o, '1', startPl, p);
+      state.objects.push(o);
+      selected = o.id;
+      // Kommer ihåg om man tryckte på en befintlig pil (tryck = markera den)
+      const hitArrow = oEl && byId(oEl.dataset.id)?.type === 'arrow' ? oEl.dataset.id : null;
+      drag = { mode:'new-arrow', id:o.id, before, hitArrow, start:p, ptr:p };
+    } else if (oEl){
+      const o = byId(oEl.dataset.id);
+      selected = o.id;
+      const now = Date.now();
+      if (lastTap.id === o.id && now - lastTap.t < 450 && (o.type === 'player' || o.type === 'text')){
+        lastTap = { id:null, t:0 };
+        render();
+        setTimeout(() => editObject(o), 10);
+        return;
+      }
+      lastTap = { id:o.id, t:now };
+      drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before, moved:false };
+    } else if (tool === 'select'){
+      selected = null;
+    } else if (tool === 'text'){
+      selected = null;
+      render();
+      setTimeout(() => {
+        const t = prompt('Skriv en kort kommentar:');
+        if (t && t.trim()){
+          pushUndo(before);
+          const o = { id:uid(), type:'text', x:clamp(p.x,0,40), y:clamp(p.y,0,20), text:t.trim() };
+          state.objects.push(o);
+          selected = o.id;
+          render();
+        }
+      }, 10);
+      return;
+    } else {
+      pushUndo(before);
+      const o = placeObject(tool, p);
+      selected = o.id;
+      drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before:null, moved:false };
+    }
+    try { svg.setPointerCapture(e.pointerId); } catch(_){}
+    render();
+  });
+
+  svg.addEventListener('pointermove', e => {
+    if (!drag){ updateHover(e); return; }
+    const p = svgPoint(e);
+    if (drag.mode === 'move'){
+      const o = byId(drag.id); if (!o) return;
+      const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+      if (!drag.moved && Math.hypot(dx,dy) < 0.08) return;
+      drag.moved = true;
+      if (o.type === 'arrow'){
+        // Flyttar man hela pilen lossnar den från spelarna
+        delete o.a1; delete o.a2; delete o.p1; delete o.p2;
+        o.x1 = drag.orig.x1 + dx; o.y1 = drag.orig.y1 + dy;
+        o.x2 = drag.orig.x2 + dx; o.y2 = drag.orig.y2 + dy;
+        if (drag.orig.mx != null){ o.mx = drag.orig.mx + dx; o.my = drag.orig.my + dy; }
+      } else {
+        o.x = clamp(drag.orig.x + dx, 0, 40);
+        o.y = clamp(drag.orig.y + dy, 0, 20);
+      }
+    } else if (drag.mode === 'handle'){
+      const o = byId(selected); if (!o) return;
+      if (drag.h === 'm'){
+        // Böj pilen. Inom en zon runt mitten av sträckan snäpper den till rak.
+        const cx = (o.x1+o.x2)/2, cy = (o.y1+o.y2)/2;
+        const L = Math.hypot(o.x2-o.x1, o.y2-o.y1);
+        const zone = Math.min(0.7, Math.max(0.3, L * 0.2));
+        if (Math.hypot(p.x-cx, p.y-cy) < zone){ delete o.mx; delete o.my; }
+        else { o.mx = p.x; o.my = p.y; }
+      } else {
+        moveArrowEnd(o, drag.h, p);
+      }
+      drag.moved = true;
+    } else if (drag.mode === 'new-arrow'){
+      const o = byId(drag.id); if (!o) return;
+      drag.ptr = p;
+      moveArrowEnd(o, '2', p);
+    } else if (drag.mode === 'badge'){
+      const o = byId(drag.id); if (!o) return;
+      const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+      if (!drag.moved && Math.hypot(dx,dy) < 0.08) return;
+      drag.moved = true;
+      o.bo = { x: drag.orig.x + dx, y: drag.orig.y + dy };
+    }
+    render();
+  });
+
+  function endDrag(){
+    if (!drag) return;
+    if (drag.mode === 'new-arrow'){
+      const o = byId(drag.id);
+      // Mät hur långt pekaren rörde sig (pilens ändar kan ha snäppt till spelare)
+      if (o && Math.hypot(drag.ptr.x - drag.start.x, drag.ptr.y - drag.start.y) < 0.6){
+        state.objects = state.objects.filter(x => x !== o);
+        selected = null;
+        if (drag.hitArrow){
+          // Tryck på en befintlig pil → byt till Markera och visa dess handtag
+          selected = drag.hitArrow;
+          setTool('select');
+        }
+      } else pushUndo(drag.before);
+    } else if (drag.moved && drag.before){
+      pushUndo(drag.before);
+    }
+    drag = null;
+    render();
+  }
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+
+  /* ================= Knappar ================= */
+  $('#btnUndo').addEventListener('click', undo);
+  $('#btnRedo').addEventListener('click', redo);
+  $('#btnDelete').addEventListener('click', deleteSelected);
+  $('#btnEdit').addEventListener('click', () => editObject(byId(selected)));
+  function rotateSelected(delta){
+    const o = byId(selected);
+    if (!o || (o.type !== 'smallgoal' && o.type !== 'hurdle')) return;
+    pushUndo(snapshot());
+    o.rot = (((o.rot || 0) + delta) % 360 + 360) % 360;
+    render();
+  }
+  $('#stepDown').addEventListener('click', () => { const o = byId(selected); if (o) changeStep(o, o.step - 1); });
+  $('#stepUp').addEventListener('click', () => { const o = byId(selected); if (o) changeStep(o, o.step + 1); });
+  $('#btnRotL').addEventListener('click', () => rotateSelected(-90));
+  $('#btnRotR').addEventListener('click', () => rotateSelected(90));
+  $('#btnClear').addEventListener('click', () => {
+    if (!state.objects.length) return;
+    if (!confirm('Vill du rensa hela planen? (Du kan ångra med Ångra-knappen.)')) return;
+    pushUndo(snapshot());
+    state.objects = [];
+    selected = null;
+    // Den som rensar börjar på något nytt: släpp kopplingen till den sparade
+    // övningen så att den inte skrivs över av misstag (den finns kvar i Mina övningar).
+    const was = loadedName;
+    if (was) detachFromSaved();   // ett namn till en ännu osparad övning får stå kvar
+    render();
+    if (was) toast(`"${was}" finns kvar i Mina övningar – nästa Spara blir en ny övning`);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea')) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); redo(); }
+    else if ((e.ctrlKey || e.metaKey) && k === 'z'){ e.preventDefault(); undo(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace'){ if (selected){ e.preventDefault(); deleteSelected(); } }
+    else if (e.key === 'Escape'){ selected = null; setTool('select'); render(); }
+    else if (/^[1-9]$/.test(e.key) && byId(selected)?.type === 'arrow'){ changeStep(byId(selected), +e.key); }
+  });
+
+  /* ================= Vy ================= */
+  // Synligt område efter rotation (rotera hörnen och ta omslutande rektangel)
+  function currentViewBox(){
+    const [x, y, w, h] = VIEWS[state.view];
+    const a = viewRot() * Math.PI / 180, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
+    const pts = [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([px,py]) => [c*px - s*py, s*px + c*py]);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    return [minX, minY, Math.max(...xs) - minX, Math.max(...ys) - minY];
+  }
+
+  function setView(v){
+    state.view = v;
+    const vb = currentViewBox();
+    svg.setAttribute('viewBox', vb.join(' '));
+    const cr = $('#clipRect');
+    cr.setAttribute('x', vb[0]); cr.setAttribute('y', vb[1]);
+    cr.setAttribute('width', vb[2]); cr.setAttribute('height', vb[3]);
+    gWorld.setAttribute('transform', `rotate(${viewRot()})`);
+    $('#viewFull').classList.toggle('active', v === 'full');
+    $('#viewHalf').classList.toggle('active', v === 'half');
+    $('#rotSeg').style.display = v === 'half' ? '' : 'none';
+    render();
+  }
+  function rotateHalf(delta){
+    state.rot = (((state.rot || 0) + delta) % 360 + 360) % 360;
+    setView('half');
+  }
+  $('#viewFull').addEventListener('click', () => setView('full'));
+  $('#viewHalf').addEventListener('click', () => setView('half'));
+  $('#rotL').addEventListener('click', () => rotateHalf(-90));
+  $('#rotR').addEventListener('click', () => rotateHalf(90));
+
+  /* ================= Spara & ladda ================= */
+  function persistCurrent(){
+    try { localStorage.setItem(KEY_CUR, JSON.stringify({ ...state, loadedName, savedSig })); } catch(_){}
+    updateSaveStatus();
+  }
+
+  // "Fingeravtryck" av det som sparas, för att se om något ändrats sedan sparning.
+  // Talen avrundas så att små räkneavvikelser inte räknas som ändringar.
+  const sigOf = x => JSON.stringify(
+    { objects:x.objects || [], view:x.view || 'full', rot:x.rot || 0, desc:x.desc || '', roles:x.roles !== false },
+    (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+  const contentSig = () => sigOf(state);
+
+  // Visar vid namnrutan vad Spara kommer att göra
+  function updateSaveStatus(){
+    const el = $('#saveStatus');
+    const name = nameInput.value.trim();
+    let kind, text;
+    if (!loadedName){
+      kind = 'new'; text = (state.objects.length || name) ? 'Ny övning – inte sparad' : 'Ny övning';
+    } else if (name.toLowerCase() !== loadedName.toLowerCase()){
+      kind = 'new'; text = 'Sparas som ny övning';
+    } else if (contentSig() !== savedSig){
+      kind = 'changed'; text = 'Ändrad sedan du sparade';
+    } else {
+      kind = 'saved'; text = '✓ Sparad';
+    }
+    el.textContent = text; el.dataset.kind = kind;
+  }
+  // Finns det något på planen som skulle gå förlorat?
+  function hasUnsaved(){
+    if (!loadedName) return state.objects.length > 0 || !!(state.desc || '').trim();
+    return contentSig() !== savedSig;
+  }
+  // Glöm kopplingen till en sparad övning: nästa Spara blir en ny övning
+  function detachFromSaved(){
+    state.name = ''; nameInput.value = ''; loadedName = null; savedSig = null;
+  }
+  function loadSaved(){
+    try { return JSON.parse(localStorage.getItem(KEY_SAVED)) || []; } catch(_){ return []; }
+  }
+  function storeSaved(list){
+    try { localStorage.setItem(KEY_SAVED, JSON.stringify(list)); return true; }
+    catch(_){ toast('Kunde inte spara – webbläsaren tillåter inte lagring.'); return false; }
+  }
+
+  nameInput.addEventListener('input', () => { state.name = nameInput.value; persistCurrent(); });
+
+  $('#btnSave').addEventListener('click', () => {
+    let name = nameInput.value.trim();
+    if (!name){
+      const v = prompt('Ge övningen ett namn:');
+      if (!v || !v.trim()) return;
+      name = v.trim();
+      nameInput.value = name; state.name = name;
+    }
+    const list = loadSaved();
+    const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+    const item = { name, view:state.view, rot:state.rot || 0, objects:state.objects,
+                   desc:state.desc || '', descGen:state.descGen || '', roles:state.roles !== false,
+                   updated:Date.now() };
+    if (i >= 0){
+      const isOpen = loadedName && loadedName.toLowerCase() === name.toLowerCase();
+      if (!isOpen){
+        if (!confirm(`Det finns redan en övning som heter "${name}". Vill du skriva över den?`)) return;
+      } else {
+        // Säkerhetsnät: planen har inget enda objekt kvar från den sparade versionen
+        // (t.ex. allt raderat och nytt ritat) → troligen en annan övning, fråga först.
+        const oldIds = new Set((list[i].objects || []).map(o => o.id));
+        const shared = state.objects.some(o => oldIds.has(o.id));
+        if (oldIds.size && !shared &&
+            !confirm(`Planen ser ut att innehålla en annan övning än den sparade "${name}". Vill du skriva över den sparade övningen?`)) return;
+      }
+      list[i] = item;
+    } else list.push(item);
+    if (storeSaved(list)){
+      loadedName = name;
+      savedSig = contentSig();
+      persistCurrent();
+      toast(`"${name}" är sparad`);
+    }
+  });
+
+  $('#btnNew').addEventListener('click', () => {
+    // Fråga bara om något faktiskt skulle gå förlorat
+    if (hasUnsaved() && !confirm('Du har osparade ändringar. Vill du börja på en ny övning ändå? Det som inte är sparat försvinner.')) return;
+    pushUndo(snapshot());
+    state.objects = []; selected = null;
+    detachFromSaved();
+    state.desc = ''; state.descGen = ''; syncDescUI();
+    render();
+  });
+
+  const dlg = $('#dlg');
+  function renderSavedList(){
+    const list = loadSaved().sort((a,b) => b.updated - a.updated);
+    const box = $('#savedList');
+    $('#btnExportAll').disabled = !list.length;
+    if (!list.length){ box.innerHTML = '<div class="empty">Du har inga sparade övningar ännu.</div>'; return; }
+    box.innerHTML = list.map((x,i) => {
+      const d = new Date(x.updated);
+      const when = d.toLocaleDateString('sv-SE') + ' ' + d.toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' });
+      return `<div class="saved-item">
+        <div class="saved-info"><div class="saved-name">${esc(x.name)}</div><div class="saved-date">Sparad ${when}</div></div>
+        <button class="btn small primary" data-open="${i}">Öppna</button>
+        <button class="btn small" data-export="${i}" title="Spara övningen som fil, t.ex. för att dela den">Exportera</button>
+        <button class="btn small danger" data-del="${i}">Ta bort</button>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+      const x = list[+b.dataset.open];
+      if (hasUnsaved()){
+        const same = loadedName && loadedName.toLowerCase() === x.name.toLowerCase();
+        const msg = same
+          ? `Du har osparade ändringar i "${x.name}". Vill du gå tillbaka till den sparade versionen? Ändringarna försvinner.`
+          : loadedName
+            ? `Du har osparade ändringar i "${loadedName}". Vill du öppna "${x.name}" ändå? Det som inte är sparat försvinner.`
+            : `Övningen på planen är inte sparad. Vill du öppna "${x.name}" ändå? Det som inte är sparat försvinner.`;
+        if (!confirm(msg)) return;
+      }
+      pushUndo(snapshot());
+      state.objects = JSON.parse(JSON.stringify(x.objects || []));
+      state.name = x.name; nameInput.value = x.name; loadedName = x.name; selected = null;
+      state.rot = x.rot || 0;
+      state.desc = x.desc || ''; state.descGen = x.descGen || ''; state.roles = x.roles !== false; syncDescUI();
+      setView(x.view || 'full');
+      savedSig = contentSig();   // efter ritningen, då pilarnas lägen är uträknade
+      persistCurrent();
+      dlg.close();
+      toast(`"${x.name}" är öppnad`);
+    }));
+    box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+      const x = list[+b.dataset.del];
+      if (!confirm(`Ta bort "${x.name}" permanent?`)) return;
+      const all = loadSaved().filter(y => y.name !== x.name);
+      storeSaved(all);
+      if (loadedName === x.name){ loadedName = null; savedSig = null; persistCurrent(); }
+      renderSavedList();
+    }));
+    box.querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => {
+      const x = list[+b.dataset.export];
+      exportExercises([x], safeFileName(x.name) || 'innebandy-ovning');
+    }));
+  }
+
+  /* ================= Exportera & importera fil ================= */
+  // Filformat: { app, version, exporterad, ovningar:[ ... ] } där varje övning
+  // har samma form som i webbläsarens lagring. Samma format för en och för alla.
+  const FILE_APP = 'innebandy-taktik', FILE_VERSION = 1;
+  const safeFileName = s => String(s).replace(/[\\/:*?"<>|]/g, '').trim();
+
+  function exportExercises(list, baseName){
+    const data = { app:FILE_APP, version:FILE_VERSION, exporterad:new Date().toISOString(), ovningar:list };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = baseName + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(list.length === 1 ? `"${list[0].name}" är exporterad` : `${list.length} övningar är exporterade`);
+  }
+
+  $('#btnExportAll').addEventListener('click', () => {
+    const list = loadSaved();
+    if (!list.length) return;
+    exportExercises(list, 'innebandy-ovningar-' + new Date().toLocaleDateString('sv-SE'));
+  });
+
+  // En importerad fil kan komma från någon annan. Bygg därför upp varje övning
+  // på nytt med bara kända fält och rätt datatyper – inget annat följer med.
+  const isNum = v => typeof v === 'number' && Number.isFinite(v);
+  const coord = v => isNum(v) ? clamp(v, -10, 50) : null;
+  const angle = v => isNum(v) ? ((Math.round(v / 90) * 90) % 360 + 360) % 360 : 0;
+  const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+
+  function cleanObject(o){
+    if (!o || typeof o !== 'object') return null;
+    const out = { id:uid(), type:o.type };
+    if (o.type === 'arrow'){
+      if (!['run','dribble','pass','shot'].includes(o.kind)) return null;
+      out.kind = o.kind;
+      for (const k of ['x1','y1','x2','y2']){ out[k] = coord(o[k]); if (out[k] === null) return null; }
+      if (coord(o.mx) !== null && coord(o.my) !== null){ out.mx = coord(o.mx); out.my = coord(o.my); }
+      if (Number.isInteger(o.step) && o.step >= 1 && o.step <= 999) out.step = o.step;
+      if (o.bo && isNum(o.bo.x) && isNum(o.bo.y)) out.bo = { x:clamp(o.bo.x, -5, 5), y:clamp(o.bo.y, -5, 5) };
+      if (isPort(o.p1)) out.p1 = o.p1;
+      if (isPort(o.p2)) out.p2 = o.p2;
+      return out;
+    }
+    out.x = coord(o.x); out.y = coord(o.y);
+    if (out.x === null || out.y === null) return null;
+    switch (o.type){
+      case 'player':
+        if (o.team !== 'home' && o.team !== 'away') return null;
+        out.team = o.team; out.label = str(o.label, 3);
+        return out;
+      case 'ball': case 'cone':
+        return out;
+      case 'smallgoal': case 'hurdle':
+        out.rot = angle(o.rot);
+        return out;
+      case 'text':
+        out.text = str(o.text, 200).trim();
+        return out.text ? out : null;
+    }
+    return null;
+  }
+
+  function cleanExercise(x){
+    if (!x || typeof x !== 'object') return null;
+    const name = str(x.name, 100).trim();
+    if (!name || !Array.isArray(x.objects)) return null;
+    // Nya id:n skapas; behåll pilarnas snäpp genom att översätta gamla id → nya
+    const idMap = new Map(), pairs = [];
+    for (const raw of x.objects){
+      const c = cleanObject(raw);
+      if (!c) continue;
+      if (typeof raw.id === 'string') idMap.set(raw.id, c);
+      pairs.push([raw, c]);
+    }
+    for (const [raw, c] of pairs){
+      if (c.type !== 'arrow') continue;
+      for (const k of ['a1','a2']){
+        const t = typeof raw[k] === 'string' ? idMap.get(raw[k]) : null;
+        if (t && t.type === 'player') c[k] = t.id;
+      }
+    }
+    const objects = pairs.map(pc => pc[1]);
+    // Gör stegnumren sammanhängande (1, 2, 3 …) utan att ändra ordningen
+    const arrows = objects.filter(o => o.type === 'arrow' && o.step);
+    const used = [...new Set(arrows.map(a => a.step))].sort((a,b) => a-b);
+    for (const a of arrows) a.step = used.indexOf(a.step) + 1;
+    return {
+      name, view: x.view === 'half' ? 'half' : 'full', rot: angle(x.rot), objects,
+      desc: str(x.desc, 20000), descGen: str(x.descGen, 20000), roles: x.roles !== false,
+      updated: isNum(x.updated) ? x.updated : Date.now()
+    };
+  }
+
+  // "Kontring" → "Kontring (2)" → "Kontring (3)" … om namnet redan finns
+  function uniqueName(name, taken){
+    if (!taken.has(name.toLowerCase())) return name;
+    for (let n = 2; ; n++){
+      const cand = `${name} (${n})`;
+      if (!taken.has(cand.toLowerCase())) return cand;
+    }
+  }
+
+  function importText(text){
+    let data;
+    try { data = JSON.parse(text); } catch(_){ return toast('Filen gick inte att läsa – är det en exporterad övningsfil?'); }
+    if (!data || data.app !== FILE_APP || !Array.isArray(data.ovningar))
+      return toast('Det här är inte en övningsfil från Taktiktavlan.');
+    if (!Number.isInteger(data.version) || data.version > FILE_VERSION)
+      return toast('Filen är skapad med en nyare version av Taktiktavlan.');
+    const list = loadSaved();
+    const taken = new Set(list.map(x => x.name.toLowerCase()));
+    let added = 0, skipped = 0;
+    for (const raw of data.ovningar){
+      const x = cleanExercise(raw);
+      if (!x){ skipped++; continue; }
+      x.name = uniqueName(x.name, taken);
+      taken.add(x.name.toLowerCase());
+      list.push(x); added++;
+    }
+    if (!added) return toast('Filen innehöll inga övningar som gick att läsa.');
+    if (!storeSaved(list)) return;
+    renderSavedList();
+    toast((added === 1 ? '1 övning importerad' : `${added} övningar importerade`) +
+          (skipped ? ` (${skipped} gick inte att läsa)` : ''));
+  }
+
+  const importInput = $('#importFile');
+  $('#btnImport').addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', () => {
+    const f = importInput.files[0];
+    importInput.value = '';   // så att samma fil kan väljas igen
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast('Filen är för stor för att vara en övningsfil.');
+    f.text().then(importText, () => toast('Kunde inte läsa filen.'));
+  });
+
+  $('#btnOpen').addEventListener('click', () => { renderSavedList(); dlg.showModal(); });
+  $('#dlgClose').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+  /* ================= Exportera PNG ================= */
+  // Ritar beskrivningen med radbrytning. Returnerar höjden som användes.
+  // Rubriker (t.ex. "Genomförande" eller rader som slutar med kolon) blir feta.
+  const HEADINGS = /^(Uppställning|Genomförande|Anteckningar|Syfte|Organisation|Coachning|Coachningspunkter)$/i;
+  function drawDescription(ctx, text, x, y, maxW, measureOnly){
+    const FONT = '"Segoe UI", Helvetica, Arial, sans-serif';
+    const LH = 66;
+    let cy = y;
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = INK;
+    const lines = text.replace(/\r/g, '').split('\n');
+    lines.forEach((raw, i) => {
+      const line = raw.replace(/\s+$/, '');
+      if (!line.trim()){ cy += LH * 0.5; return; }
+      const t = line.trim();
+      const head = HEADINGS.test(t) || (t.endsWith(':') && t.length < 40);
+      if (head && i > 0) cy += 8;
+      ctx.font = (head ? 'bold 52px ' : '46px ') + FONT;
+      const m = line.match(/^(\s*(?:Steg \d+:|\d+[.)]|[–•-])\s*)/);
+      const prefix = m ? m[1] : '';
+      const indent = prefix ? ctx.measureText(prefix).width : 0;
+      const words = line.slice(prefix.length).split(/\s+/).filter(Boolean);
+      let cur = prefix, first = true;
+      const flush = () => {
+        if (!measureOnly) ctx.fillText(cur, first ? x : x + indent, cy);
+        cy += LH; first = false;
+      };
+      for (const w of words){
+        const cand = cur + (cur && !/\s$/.test(cur) ? ' ' : '') + w;
+        const limit = first ? maxW : maxW - indent;
+        if (ctx.measureText(cand).width > limit && cur.trim() && cur !== prefix){ flush(); cur = w; }
+        else cur = cand;
+      }
+      flush();
+      if (head) cy += 6;
+    });
+    return cy - y;
+  }
+  $('#btnPng').addEventListener('click', () => {
+    const vb = currentViewBox();
+    const clone = svg.cloneNode(true);
+    clone.querySelector('#ui').remove();
+    clone.removeAttribute('class'); clone.removeAttribute('style');
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', vb.join(' '));
+    const W = 2400, H = Math.round(W * vb[3] / vb[2]);
+    clone.setAttribute('width', W); clone.setAttribute('height', H);
+    const str = new XMLSerializer().serializeToString(clone);
+    const img = new Image();
+    img.onload = () => {
+      const name = nameInput.value.trim();
+      const titleH = name ? 150 : 0;
+      const desc = (state.desc || '').trim();
+      const MARGIN = 70;
+      // Mät först hur mycket plats beskrivningen behöver
+      let descH = 0;
+      if (desc){
+        const m = document.createElement('canvas').getContext('2d');
+        descH = drawDescription(m, desc, MARGIN, 0, W - 2*MARGIN, true) + 140;
+      }
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H + titleH + descH;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      if (name){
+        ctx.fillStyle = INK;
+        ctx.font = 'bold 72px "Segoe UI", Helvetica, Arial, sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(name, 70, titleH/2 + 10);
+      }
+      ctx.drawImage(img, 0, titleH, W, H);
+      if (desc){
+        const top = titleH + H;
+        ctx.strokeStyle = '#d7dee6'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(MARGIN, top + 30); ctx.lineTo(W - MARGIN, top + 30); ctx.stroke();
+        drawDescription(ctx, desc, MARGIN, top + 80, W - 2*MARGIN, false);
+      }
+      c.toBlob(blob => {
+        if (!blob){ toast('Kunde inte skapa bilden.'); return; }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = (name.replace(/[\\/:*?"<>|]/g, '').trim() || 'innebandy-ovning') + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        toast('Bilden är exporterad');
+      }, 'image/png');
+    };
+    img.onerror = () => toast('Kunde inte skapa bilden.');
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str);
+  });
+
+  /* ================= Beskrivning: tolken ================= */
+  const ROLE_HOME = { MV:'målvakten', B:'backen', VB:'vänsterbacken', HB:'högerbacken', C:'centern',
+                      F:'forwarden', VF:'vänsterforwarden', HF:'högerforwarden' };
+  const ROLE_AWAY = { MV:'motståndarnas målvakt', B:'motståndarnas back', VB:'motståndarnas vänsterback',
+                      HB:'motståndarnas högerback', C:'motståndarnas center', F:'motståndarnas forward',
+                      VF:'motståndarnas vänsterforward', HF:'motståndarnas högerforward' };
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  const lowerFirst = s => s ? s[0].toLowerCase() + s.slice(1) : s;
+  const joinSv = a => a.length <= 1 ? (a[0] || '') : a.slice(0,-1).join(', ') + ' och ' + a[a.length-1];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const isMV = p => (p.label || '').trim().toUpperCase() === 'MV';
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  function describe(){
+    const objs = state.objects;
+    const players = objs.filter(o => o.type === 'player');
+    const arrows = objs.filter(o => o.type === 'arrow');
+    const texts = objs.filter(o => o.type === 'text');
+    if (!objs.length) return 'Planen är tom. Lägg ut spelare och rita pilar, och tryck sedan på "Skapa från ritningen".';
+
+    // --- Anfallsriktning: mot det mål som skotten går mot, annars rörelsernas riktning ---
+    let AR = true; // true = anfall mot högra målet
+    const shots = arrows.filter(a => a.kind === 'shot');
+    if (shots.length) AR = shots.reduce((s, a) => s + a.x2, 0) / shots.length > 20;
+    else if (state.view !== 'half'){
+      const dx = arrows.reduce((s, a) => s + (a.x2 - a.x1), 0);
+      if (Math.abs(dx) > 1) AR = dx > 0;
+      else {
+        const hp = players.filter(p => p.team === 'home' && !isMV(p));
+        if (hp.length) AR = hp.reduce((s, p) => s + p.x, 0) / hp.length >= 20;
+      }
+    }
+
+    // --- Var på planen? (sett i anfallsriktningen: vänster/höger som spelarna ser det) ---
+    function where(p){
+      const ax = AR ? p.x : 40 - p.x, ay = AR ? p.y : 20 - p.y, c = Math.abs(ay - 10);
+      const side = ay < 10 ? 'vänstra' : 'högra';
+      if (ax > 36.5 && c < 4) return { at:'bakom mål', to:'bakom mål', from:'från bakom mål' };
+      if (ax >= 33.15 && ax <= 37.15 && c <= 2.5) return { at:'i målområdet', to:'in i målområdet', from:'från målområdet' };
+      if (ax > 34 && c > 6) return { at:`i ${side} hörnet`, to:`ner i ${side} hörnet`, from:`från ${side} hörnet` };
+      if (ax > 28 && c < 4.5) return { at:'framför mål', to:'till ytan framför mål', from:'från ytan framför mål' };
+      if (ax < 3.5 && c < 4) return { at:'bakom eget mål', to:'bakom eget mål', from:'från bakom eget mål' };
+      if (ax >= 2.85 && ax <= 6.85 && c <= 2.5) return { at:'i eget målområde', to:'in i eget målområde', from:'från eget målområde' };
+      if (ax < 6 && c > 6) return { at:`i eget ${side} hörn`, to:`ner i eget ${side} hörn`, from:`från eget ${side} hörn` };
+      if (ax < 12 && c < 4.5) return { at:'framför eget mål', to:'till ytan framför eget mål', from:'från ytan framför eget mål' };
+      const zone = ax < 13.33 ? 'egna zonen' : ax < 26.67 ? 'mittzonen' : 'anfallszonen';
+      const edge = ay < 6 ? 'vänsterkanten' : ay > 14 ? 'högerkanten' : null;
+      if (edge) return { at:`på ${edge} i ${zone}`, to:`till ${edge} i ${zone}`, from:`från ${edge} i ${zone}` };
+      return { at:`centralt i ${zone}`, to:`till mitten av ${zone}`, from:`från mitten av ${zone}` };
+    }
+
+    // --- Spelarnas namn i texten ---
+    function nameOf(p){
+      const L = (p.label || '').trim(), U = L.toUpperCase();
+      const home = p.team === 'home';
+      if (!L) return home ? 'en medspelare' : 'en motståndare';
+      const dup = players.filter(q => q.team === p.team && (q.label || '').trim().toUpperCase() === U).length > 1;
+      // MV är alltid målvakt; övriga positionsbokstäver bara om de ska tolkas som positioner
+      const useRole = U === 'MV' || state.roles;
+      if (useRole && !/^\d+$/.test(L) && !dup && (home ? ROLE_HOME : ROLE_AWAY)[U]) return (home ? ROLE_HOME : ROLE_AWAY)[U];
+      return home ? `spelare ${L}` : `motståndare ${L}`;
+    }
+    const nearGoal = p => dist(p, {x:4, y:10}) < 2.5 || dist(p, {x:36, y:10}) < 2.5;
+    function nearestPlayer(pt, posMap, maxD, excludeId){
+      let best = null, bd = maxD;
+      for (const p of players){
+        if (p.id === excludeId) continue;
+        const d = dist(pt, posMap[p.id]);
+        if (d <= bd){ bd = d; best = p; }
+      }
+      return best;
+    }
+
+    const lines = [];
+
+    // --- Uppställning ---
+    const home = players.filter(p => p.team === 'home'), away = players.filter(p => p.team === 'away');
+    const nH = home.filter(p => !isMV(p)).length, nA = away.filter(p => !isMV(p)).length;
+    const withMV = players.some(isMV) ? ', med målvakt' : '';
+    const balls = objs.filter(o => o.type === 'ball');
+    const holders = new Set();
+    const looseBalls = [];
+    for (const b of balls){
+      const startPos = Object.fromEntries(players.map(p => [p.id, p]));
+      const h = nearestPlayer(b, startPos, 1.2);
+      if (h) holders.add(h.id); else looseBalls.push(b);
+    }
+    lines.push('Uppställning');
+    if (nH && nA) lines.push(`Spelform: ${nH} mot ${nA}${withMV}.`);
+    else if (nH) lines.push(`Spelform: ${plural(nH, 'spelare', 'spelare')} utan motstånd${withMV}.`);
+    const posTxt = p => (isMV(p) && nearGoal(p)) ? 'i mål' : where(p).at;
+    const startTxt = p => `${nameOf(p)} ${posTxt(p)}${holders.has(p.id) ? ' (startar med bollen)' : ''}`;
+    if (home.length) lines.push('Medspelare: ' + joinSv(home.map(startTxt)) + '.');
+    if (away.length) lines.push('Motståndare: ' + joinSv(away.map(startTxt)) + '.');
+    if (looseBalls.length === 1) lines.push(`Bollen ligger ${where(looseBalls[0]).at}.`);
+    else if (looseBalls.length > 1) lines.push(`${looseBalls.length} bollar ligger utlagda på planen.`);
+    const nC = objs.filter(o => o.type === 'cone').length,
+          nS = objs.filter(o => o.type === 'smallgoal').length,
+          nHu = objs.filter(o => o.type === 'hurdle').length;
+    const gear = [];
+    if (nC) gear.push(plural(nC, 'kon', 'konor'));
+    if (nS) gear.push(`${nS} småmål`);
+    if (nHu) gear.push(`${nHu} hinder`);
+    if (gear.length) lines.push('Redskap: ' + joinSv(gear) + '.');
+
+    // --- Genomförande, steg för steg ---
+    lines.push('', 'Genomförande');
+    if (!arrows.length){
+      lines.push('Inga pilar är ritade än. Rita pilar för att visa vad som ska hända.');
+    } else {
+      const order = arrows.map((a, i) => ({ a, i }))
+        .sort((p, q) => (p.a.step || 0) - (q.a.step || 0) || p.i - q.i).map(x => x.a);
+      const groups = [];
+      for (const a of order){
+        const last = groups[groups.length - 1];
+        if (last && last[0].step === a.step) last.push(a); else groups.push([a]);
+      }
+      const pos = Object.fromEntries(players.map(p => [p.id, { x:p.x, y:p.y }]));
+      const gearItems = objs.filter(o => o.type === 'cone' || o.type === 'hurdle');
+
+      // Redskap som pilen passerar (inte de vid start eller mål)
+      function passing(a){
+        const g = arrowGeom(a), S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
+        let cones = 0, hurdles = 0;
+        for (const o of gearItems){
+          if (dist(o, S) < 0.9 || dist(o, E) < 0.9) continue;
+          let md = Infinity;
+          for (let s = 0; s <= g.L; s += 0.25){ const p = pointAt(g, s); md = Math.min(md, Math.hypot(p.x - o.x, p.y - o.y)); }
+          if (md < 1.0){ if (o.type === 'cone') cones++; else hurdles++; }
+        }
+        const parts = [], word = a.mx != null ? 'runt' : 'förbi';
+        if (cones) parts.push(`${word} ${cones === 1 ? 'konan' : 'konorna'}`);
+        if (hurdles) parts.push(`över ${hurdles === 1 ? 'hindret' : 'hindren'}`);
+        return joinSv(parts);
+      }
+
+      for (const group of groups){
+        const before = JSON.parse(JSON.stringify(pos));
+        // Fastsnäppt start = säkert vem som gör det; annars närmaste spelare
+        const actors = group.map(a => playerById(a.a1) || nearestPlayer({x:a.x1, y:a.y1}, before, 1.8));
+        const sentences = group.map((a, i) => {
+          const actor = actors[i];
+          const S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
+          const who = actor ? nameOf(actor) : (a.kind === 'pass' || a.kind === 'shot' ? 'bollhållaren' : 'en spelare');
+          if (a.kind === 'run' || a.kind === 'dribble'){
+            const verb = a.kind === 'run' ? 'löper' : 'driver bollen';
+            const curve = a.mx != null ? ' i en båge' : '';
+            const via = passing(a);
+            const endCone = gearItems.find(o => o.type === 'cone' && dist(o, E) < 0.9);
+            const dest = endCone ? `till konan ${where(E).at}` : where(E).to;
+            return cap(`${who} ${verb}${curve}${via ? ' ' + via : ''} ${dest}.`);
+          }
+          if (a.kind === 'pass'){
+            let target = null, intoRun = false;
+            const snapped = playerById(a.a2);
+            if (snapped && snapped !== actor){
+              const run = group.some((b, j) => b !== a && (b.kind === 'run' || b.kind === 'dribble') && actors[j] === snapped);
+              return cap(`${who} passar ${run ? 'in i löpningen till' : 'till'} ${nameOf(snapped)}.`);
+            }
+            group.forEach((b, j) => {
+              if (b !== a && (b.kind === 'run' || b.kind === 'dribble') && actors[j] && actors[j] !== actor
+                  && dist(E, {x:b.x2, y:b.y2}) < 2.5){ target = actors[j]; intoRun = true; }
+            });
+            if (!target) target = nearestPlayer(E, before, 2.0, actor && actor.id);
+            if (target) return cap(`${who} passar ${intoRun ? 'in i löpningen till' : 'till'} ${nameOf(target)}.`);
+            return cap(`${who} passar ${where(E).to}.`);
+          }
+          // Skott
+          const atGoal = dist(E, {x:36.5, y:10}) < 3 || dist(E, {x:3.5, y:10}) < 3;
+          const small = objs.find(o => o.type === 'smallgoal' && dist(o, E) < 1.5);
+          const tgt = atGoal ? 'mot mål' : small ? 'mot småmålet' : where(E).to;
+          return cap(`${who} skjuter ${tgt} ${where(S).from}.`);
+        });
+        // Flera saker i samma steg: "A gör X, samtidigt som B gör Y och C gör Z."
+        const bare = sentences.map(s => s.replace(/\.$/, ''));
+        const rest = bare.slice(1).map(lowerFirst);
+        lines.push(`Steg ${group[0].step}: ` + bare[0] + (rest.length ? ', samtidigt som ' + joinSv(rest) : '') + '.');
+        group.forEach((a, i) => {
+          if (actors[i] && (a.kind === 'run' || a.kind === 'dribble')) pos[actors[i].id] = { x:a.x2, y:a.y2 };
+        });
+      }
+    }
+
+    // --- Anteckningar från planen ---
+    if (texts.length){
+      lines.push('', 'Anteckningar');
+      texts.forEach(t => lines.push('– ' + t.text));
+    }
+    return lines.join('\n');
+  }
+
+  /* ================= Beskrivning: panel ================= */
+  const descPanel = $('#descPanel'), descText = $('#descText');
+  const rolesToggle = $('#rolesToggle');
+  rolesToggle.addEventListener('change', () => {
+    state.roles = rolesToggle.checked;
+    // Uppdatera beskrivningen direkt om den inte har redigerats för hand
+    if (state.desc && state.desc === state.descGen) generateDesc(false);
+    persistCurrent();
+  });
+  function syncDescUI(){
+    rolesToggle.checked = state.roles !== false;
+    descText.value = state.desc || '';
+    $('#btnDesc').classList.toggle('active', !descPanel.hidden);
+  }
+  function generateDesc(askFirst){
+    const gen = describe();
+    const edited = descText.value.trim() && descText.value !== state.descGen;
+    if (askFirst && edited && !confirm('Vill du ersätta din redigerade text med en ny beskrivning från ritningen?')) return;
+    state.desc = gen; state.descGen = gen;
+    syncDescUI(); persistCurrent();
+  }
+  $('#btnDesc').addEventListener('click', () => {
+    descPanel.hidden = !descPanel.hidden;
+    if (!descPanel.hidden && !(state.desc || '').trim() && state.objects.length) generateDesc(false);
+    syncDescUI();
+  });
+  $('#descClose').addEventListener('click', () => { descPanel.hidden = true; syncDescUI(); });
+  $('#btnDescGen').addEventListener('click', () => generateDesc(true));
+  descText.addEventListener('input', () => { state.desc = descText.value; persistCurrent(); });
+
+  /* ================= Övrigt ================= */
+  let toastTimer;
+  function toast(msg){
+    const t = $('#toast');
+    // En öppen dialog ligger överst; flytta in meddelandet i den så att det syns
+    const host = dlg.open ? dlg : document.body;
+    if (t.parentNode !== host) host.appendChild(t);
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), msg.length > 45 ? 3500 : 2000);
+  }
+
+  // Start: återställ det du senast arbetade med
+  try {
+    const cur = JSON.parse(localStorage.getItem(KEY_CUR));
+    if (cur && Array.isArray(cur.objects)){
+      state.objects = cur.objects;
+      state.name = cur.name || '';
+      state.view = VIEWS[cur.view] ? cur.view : 'full';
+      state.rot = [0, 90, 180, 270].includes(cur.rot) ? cur.rot : 0;
+      loadedName = cur.loadedName || null;
+      savedSig = typeof cur.savedSig === 'string' ? cur.savedSig : null;
+      nameInput.value = state.name;
+      state.desc = typeof cur.desc === 'string' ? cur.desc : '';
+      state.descGen = typeof cur.descGen === 'string' ? cur.descGen : '';
+      state.roles = cur.roles !== false;
+    }
+  } catch(_){}
+  syncDescUI();
+  drawField();
+  setView(state.view);
+  // Övning som var öppen från en äldre version (utan fingeravtryck): jämför med den sparade
+  if (loadedName && savedSig === null){
+    const x = loadSaved().find(y => y.name.toLowerCase() === loadedName.toLowerCase());
+    if (x && sigOf(x) === contentSig()) savedSig = contentSig();
+    persistCurrent();
+  }
+})();
+</script>
+</body>
+</html>
