@@ -130,7 +130,12 @@
   }
   #rink .obj{cursor:move}
   #rink [data-handle], #rink [data-badge]{cursor:grab}
-  .hint{font-size:12.5px;color:var(--muted);text-align:center;flex:none}
+  .hint{font-size:12.5px;color:var(--muted);text-align:center;flex:none;display:flex;align-items:center;justify-content:center;gap:8px;max-width:900px}
+  .hint[hidden]{display:none}
+  #hintClose{border:0;background:none;color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;flex:none}
+  #hintClose:hover{background:#e7ebf0;color:var(--text)}
+  .hint-show{border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline;flex:none;padding:2px}
+  .hint-show[hidden]{display:none}
 
   /* ---------- Dialog ---------- */
   dialog{
@@ -325,7 +330,8 @@
         </g>
       </g>
     </svg>
-    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Objekt snäpper i linje med likadana objekt och till lika avstånd – håll Alt för att slippa. Vrid ett markerat småmål eller hinder genom att dra i pricken ovanför det (Skift = steg om 15°). Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
+    <div class="hint" id="hint"><span id="hintText"></span><button id="hintClose" title="Dölj tipsen" aria-label="Dölj tipsen">×</button></div>
+    <button class="hint-show" id="hintShow" hidden>Visa tips</button>
   </div>
 
   <aside class="desc-panel" id="descPanel" hidden>
@@ -720,6 +726,7 @@
     normalizeSel();
     renderUI();
     updateNextLabel();
+    updateHint();
     updateButtons();
     persistCurrent();
   }
@@ -897,8 +904,60 @@
     svg.classList.toggle('placing', t !== 'select');
     renderUI();
     updateNextLabel();
+    updateHint();
   }
   $$('.tool[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+
+  /* ================= Tips under planen ================= */
+  // Visar bara det som gäller just nu: det markerade (med Markera-verktyget, eller
+  // flera objekt), annars det valda verktyget.
+  const KEY_HINT = 'innebandy-taktik-tips-dolda-v1';
+  const TOOL_HINTS = {
+    select: 'Klicka på ett objekt för att markera det. Dra en ruta på tom yta för att markera flera, eller Skift-klicka.',
+    home: 'Klicka på planen för att sätta ut en spelare. Sätt ut den vid spetsen av en löppil, så blir det samma spelare på en ny plats.',
+    arrow: 'Dra från en spelare för att rita, så fäster pilen i spelaren (grön prick). Nästan raka pilar snäpper till raka.',
+    gear: 'Klicka på planen för att sätta ut. Objekt snäpper i linje med likadana objekt och till lika avstånd. Håll Alt för att slippa.',
+    text: 'Klicka där kommentaren ska stå.'
+  };
+  const SEL_HINTS = {
+    player: 'Dra för att flytta. Dubbelklicka för att ändra etiketten. Delete raderar.',
+    arrow: 'Dra i ändpunkterna för att flytta dem eller fästa dem i en spelare, och i den orange mittpunkten för att böja. Siffran är steget: ändra den med − och + eller med en siffertangent.',
+    goal: 'Dra i pricken ovanför för att vrida (Skift ger steg om 15°). Dra i objektet för att flytta det. Delete raderar.',
+    text: 'Dubbelklicka för att ändra texten. Dra för att flytta. Delete raderar.',
+    other: 'Dra för att flytta. Delete raderar.'
+  };
+  function hintText(){
+    const ids = selIds();
+    if (ids.length > 1) return `${ids.length} objekt markerade. Dra i ett av dem för att flytta alla. Delete raderar, Ctrl+D duplicerar och Esc avmarkerar.`;
+    const o = tool === 'select' && ids.length ? byId(ids[0]) : null;
+    if (o){
+      if (o.type === 'player') return SEL_HINTS.player;
+      if (o.type === 'arrow') return SEL_HINTS.arrow;
+      if (o.type === 'smallgoal' || o.type === 'hurdle') return SEL_HINTS.goal;
+      if (o.type === 'text') return SEL_HINTS.text;
+      return SEL_HINTS.other;
+    }
+    if (tool === 'home' || tool === 'away') return TOOL_HINTS.home;
+    if (tool.startsWith('arrow-')) return TOOL_HINTS.arrow;
+    if (tool === 'text') return TOOL_HINTS.text;
+    if (tool === 'select') return TOOL_HINTS.select;
+    return TOOL_HINTS.gear;
+  }
+  let hintsHidden = false;
+  try { hintsHidden = localStorage.getItem(KEY_HINT) === '1'; } catch(_){}
+  function updateHint(){
+    $('#hint').hidden = hintsHidden;
+    $('#hintShow').hidden = !hintsHidden;
+    const t = hintText();
+    if ($('#hintText').textContent !== t) $('#hintText').textContent = t;
+  }
+  function setHintsHidden(v){
+    hintsHidden = v;
+    try { localStorage.setItem(KEY_HINT, v ? '1' : '0'); } catch(_){}
+    updateHint();
+  }
+  $('#hintClose').addEventListener('click', () => setHintsHidden(true));
+  $('#hintShow').addEventListener('click', () => setHintsHidden(false));
 
   /* ================= Etiketter ================= */
   // Läge: num = 1, 2, 3 … · abc = A, B, C … · pos = positioner (B, C, F …), räknas inte upp.
