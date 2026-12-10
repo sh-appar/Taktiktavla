@@ -144,6 +144,7 @@
   .stepbar button:disabled{opacity:.35;cursor:default}
   .stepbar #stDone{background:#1f6feb}
   .stepbar span{min-width:110px;text-align:center;font-weight:600}
+  .stepbar #stPlay{min-width:88px}
   body.stepmode #rink{pointer-events:none}
   body.stepmode .toolbar{opacity:.4;pointer-events:none}
   #hintClose{border:0;background:none;color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;flex:none}
@@ -368,6 +369,7 @@
       <button id="stPrev" title="Föregående steg (←)" aria-label="Föregående steg">◀</button>
       <span id="stLabel" aria-live="polite"></span>
       <button id="stNext" title="Nästa steg (→)" aria-label="Nästa steg">▶</button>
+      <button id="stPlay" title="Spela upp stegen i följd">▶ Spela</button>
       <button id="stDone" title="Tillbaka till att rita (Esc)">Klar</button>
     </div>
     <div class="hint" id="hint"><span id="hintText"></span><button id="hintClose" title="Dölj tipsen" aria-label="Dölj tipsen">×</button></div>
@@ -1101,7 +1103,8 @@
     $('#stPrev').disabled = stepView <= 0;
     $('#stNext').disabled = stepView >= n;
   }
-  function setStepView(v){
+  function setStepView(v, keepPlaying){
+    if (!keepPlaying){ stopPlaying(); finishAnim(); }
     if (v !== null && !maxStep()) v = null;
     stepView = v;
     document.body.classList.toggle('stepmode', v !== null);
@@ -1112,8 +1115,138 @@
   }
   $('#btnSteps').addEventListener('click', () => setStepView(stepView === null ? 0 : null));
   $('#stPrev').addEventListener('click', () => setStepView(Math.max(0, stepView - 1)));
-  $('#stNext').addEventListener('click', () => setStepView(Math.min(maxStep(), stepView + 1)));
+  $('#stNext').addEventListener('click', () => { stopPlaying(); stepForward(); });
   $('#stDone').addEventListener('click', () => setStepView(null));
+
+  /* ---------- Uppspelning: spelarna rör sig när man går framåt ett steg ----------
+     Löpningar: spelaren (kopian vid spetsen) glider längs pilarna, och linjen ritas fram
+     bakom den. Samma spelares löpningar i rad i ett steg (nästa börjar i kopian där förra
+     slutade) springs i en följd genom vändpunkterna. Passningar och skott ritas fram på
+     PASS_MS i början av steget. Bakåt hoppar utan animation. */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const PASS_MS = 850, RUN_SPEED = 7, RUN_MIN = 900, RUN_MAX = 2200, PLAY_PAUSE = 650;
+  let anim = null, playing = false, playTimer = null;
+  const ease = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+  function polyPath(pts){
+    const len = [0];
+    for (let i = 1; i < pts.length; i++) len.push(len[i-1] + Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y));
+    return { pts, len, L:len[len.length - 1] || 1 };
+  }
+  function pointOn(P, s){
+    let i = 1;
+    while (i < P.len.length - 1 && P.len[i] < s) i++;
+    const a = P.pts[i-1], b = P.pts[i] || a, seg = (P.len[i] - P.len[i-1]) || 1e-6;
+    const f = clamp((s - P.len[i-1]) / seg, 0, 1);
+    return { x:a.x + (b.x - a.x) * f, y:a.y + (b.y - a.y) * f };
+  }
+  const elOf = id => gObjs.querySelector(`[data-id="${id}"]`);
+  function finishAnim(){
+    if (!anim) return;
+    cancelAnimationFrame(anim.raf);
+    for (const m of anim.movers){
+      if (m.temp) m.place(1); else m.el.setAttribute('transform', m.orig);
+      for (const w of m.ways) w.el.style.visibility = '';
+    }
+    for (const k of anim.masks){
+      k.el.removeAttribute('mask'); k.m.remove();
+      if (k.badge) k.badge.style.visibility = '';
+    }
+    anim = null;
+  }
+  function animateStep(s){
+    const movers = [], masks = [], part = new Map();
+    const legs = runChains(state.objects).filter(c => c[0].step === s)
+      .map(c => ({ c, ...runEnds(c[0], c[c.length - 1]) })).filter(l => l.from);
+    const nextLeg = new Map(), isNext = new Set();
+    for (const l of legs){
+      if (!l.to) continue;
+      const n = legs.find(k => k !== l && k.from === l.to && !isNext.has(k));
+      if (n){ nextLeg.set(l, n); isNext.add(n); }
+    }
+    for (const first of legs){
+      if (isNext.has(first)) continue;
+      const trip = [];
+      for (let l = first; l && !trip.includes(l); l = nextLeg.get(l)) trip.push(l);
+      // Vägen: startspelaren → pilarna → (vändpunkt → pilarna …) → slutspelaren
+      const pts = [{ x:first.from.x, y:first.from.y }], marks = [], ways = [];
+      const lenNow = () => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y); return L; };
+      trip.forEach((l, k) => {
+        for (const a of l.c){ const s0 = lenNow(); pts.push(...arrowGeom(a).pts); marks.push({ a, s0, s1:lenNow() }); }
+        if (l.to){ pts.push({ x:l.to.x, y:l.to.y }); if (k < trip.length - 1) ways.push({ p:l.to, s:lenNow() }); }
+      });
+      const P = polyPath(pts);
+      for (const mk of marks) part.set(mk.a.id, { off:mk.s0 / P.L, len:(mk.s1 - mk.s0) / P.L });
+      const to = trip[trip.length - 1].to;
+      let el = to && elOf(to.id), temp = false;
+      if (!el){   // löpning ut i tomma luften: en tillfällig kopia springer dit
+        const src = elOf(first.from.id);
+        if (!src) continue;
+        el = src.cloneNode(true); el.removeAttribute('data-id'); el.style.opacity = ''; el.style.display = '';
+        gObjs.appendChild(el); temp = true;
+      }
+      // Vändpunkterna syns (som spöken) först när spelaren har passerat dem
+      const wayEls = ways.map(w => ({ el:elOf(w.p.id), at:w.s / P.L })).filter(w => w.el);
+      const m = { el, P, temp, orig:el.getAttribute('transform'), ways:wayEls };
+      m.place = e => {
+        const p = pointOn(P, e * P.L);
+        el.setAttribute('transform', `translate(${r2(p.x)} ${r2(p.y)}) rotate(${-viewRot()})`);
+        for (const w of wayEls) w.el.style.visibility = e >= w.at ? '' : 'hidden';
+      };
+      movers.push(m);
+    }
+    // Pilarna ritas fram med en mask som följer pilens kurva
+    const defs = svg.querySelector('defs');
+    for (const a of arrowsOf().filter(a => a.step === s)){
+      const el = elOf(a.id); if (!el) continue;
+      const g = arrowGeom(a), id = 'reveal-' + a.id;
+      const m = document.createElementNS(SVG_NS, 'mask');
+      m.setAttribute('id', id); m.setAttribute('maskUnits', 'userSpaceOnUse');
+      m.setAttribute('x', -60); m.setAttribute('y', -60); m.setAttribute('width', 160); m.setAttribute('height', 160);
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', `M${a.x1} ${a.y1}Q${g.c.x} ${g.c.y} ${a.x2} ${a.y2}`);
+      p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#fff'); p.setAttribute('stroke-width', '2.4');
+      p.setAttribute('pathLength', '1'); p.setAttribute('stroke-dasharray', '0 1');
+      m.appendChild(p); defs.appendChild(m); el.setAttribute('mask', `url(#${id})`);
+      masks.push({ el, p, m, part:part.get(a.id), badge:gObjs.querySelector(`[data-badge="${a.id}"]`) });
+    }
+    const runMs = movers.length ? clamp(Math.max(...movers.map(m => m.P.L)) / RUN_SPEED * 1000, RUN_MIN, RUN_MAX) : 0;
+    const dur = Math.max(PASS_MS, runMs);
+    const t0 = performance.now();
+    anim = { movers, masks, raf:0 };
+    const frame = now => {
+      const t = clamp((now - t0) / dur, 0, 1);
+      const e = ease(clamp((now - t0) / (runMs || 1), 0, 1)), q = ease(clamp((now - t0) / PASS_MS, 0, 1));
+      for (const m of movers) m.place(e);
+      for (const k of masks){
+        const v = k.part ? clamp((e - k.part.off) / (k.part.len || 1), 0, 1) : q;
+        k.p.setAttribute('stroke-dasharray', v + ' 1');
+        if (k.badge) k.badge.style.visibility = v > 0.05 ? '' : 'hidden';
+      }
+      if (t < 1) anim.raf = requestAnimationFrame(frame);
+      else { finishAnim(); if (playing) playTimer = setTimeout(playNext, PLAY_PAUSE); }
+    };
+    anim.raf = requestAnimationFrame(frame);
+  }
+  function stepForward(){
+    finishAnim();
+    if (stepView === null || stepView >= maxStep()) return false;
+    setStepView(stepView + 1, true);
+    animateStep(stepView);
+    return true;
+  }
+  function updatePlay(){
+    const b = $('#stPlay');
+    b.textContent = playing ? '❚❚ Paus' : '▶ Spela';
+    b.title = playing ? 'Pausa uppspelningen' : 'Spela upp stegen i följd';
+  }
+  function stopPlaying(){ playing = false; clearTimeout(playTimer); updatePlay(); }
+  function playNext(){ if (playing && !stepForward()) stopPlaying(); }
+  $('#stPlay').addEventListener('click', () => {
+    if (playing){ stopPlaying(); return; }
+    if (stepView >= maxStep()) setStepView(0);   // från början igen
+    playing = true; updatePlay();
+    playTimer = setTimeout(playNext, 300);
+  });
   // I visningsläget: piltangenterna bläddrar, Esc går ur, och appens kortkommandon som
   // ändrar planen (Ångra, Gör om, Markera alla, Duplicera, Delete) stängs av.
   // Skrivrutor, dialoger och webbläsarens egna kortkommandon fungerar som vanligt.
@@ -1188,7 +1321,7 @@
     other: 'Dra för att flytta. Delete raderar.'
   };
   function hintText(){
-    if (stepView !== null) return 'Bläddra med ◀ ▶ eller piltangenterna. Bleka pilar är tidigare steg, bleka spelare har lämnat platsen. Klar eller Esc tar dig tillbaka till att rita.';
+    if (stepView !== null) return '▶ spelar upp nästa steg och Spela kör hela övningen (piltangenterna fungerar också). Bleka pilar är tidigare steg, bleka spelare har lämnat platsen. Klar eller Esc tar dig tillbaka till att rita.';
     const ids = selIds();
     if (ids.length > 1) return `${ids.length} objekt markerade. Dra i ett av dem för att flytta alla. Delete raderar, Ctrl+D duplicerar och Esc avmarkerar.`;
     const o = tool === 'select' && ids.length ? byId(ids[0]) : null;
