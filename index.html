@@ -1792,7 +1792,7 @@
             : `Övningen på planen är inte sparad. Vill du öppna "${x.name}" ändå? Det som inte är sparat försvinner.`;
         if (!confirm(msg)) return;
       }
-      pushUndo(snapshot());
+      pushUndo(snapshotWithText());
       const copy = JSON.parse(JSON.stringify(x));
       migrateRoles(copy);
       state.objects = copy.objects || [];
