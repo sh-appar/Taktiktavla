@@ -30,6 +30,7 @@
     padding:8px 13px;font-size:14px;cursor:pointer;min-height:38px;white-space:nowrap;
   }
   .btn:hover{background:#f5f7fa}
+  #btnSteps:disabled{opacity:.45;cursor:default;background:#fff}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover{background:#185bc4}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
@@ -135,6 +136,16 @@
   #rink [data-handle], #rink [data-badge]{cursor:grab}
   .hint{font-size:12.5px;color:var(--muted);text-align:center;flex:none;display:flex;align-items:center;justify-content:center;gap:8px;max-width:900px}
   .hint[hidden]{display:none}
+  /* Steg för steg */
+  .stepbar{display:flex;align-items:center;gap:10px;background:#1d2733;color:#fff;border-radius:12px;padding:6px 8px;font-size:15px;flex:none}
+  .stepbar[hidden]{display:none}
+  .stepbar button{border:0;border-radius:8px;background:#34414f;color:#fff;font:inherit;padding:6px 12px;cursor:pointer}
+  .stepbar button:hover:not(:disabled){background:#46566a}
+  .stepbar button:disabled{opacity:.35;cursor:default}
+  .stepbar #stDone{background:#1f6feb}
+  .stepbar span{min-width:110px;text-align:center;font-weight:600}
+  body.stepmode #rink{pointer-events:none}
+  body.stepmode .toolbar{opacity:.4;pointer-events:none}
   #hintClose{border:0;background:none;color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;flex:none}
   #hintClose:hover{background:#e7ebf0;color:var(--text)}
   .hint-show{border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline;flex:none;padding:2px}
@@ -219,6 +230,7 @@
   <button class="btn" id="btnOpen">Mina övningar</button>
   <button class="btn" id="btnNew">Ny övning</button>
   <button class="btn" id="btnDesc" title="Syfte, coachningspunkter och beskrivning">Om övningen</button>
+  <button class="btn" id="btnSteps" title="Visa övningen ett steg i taget, t.ex. för att gå igenom den med spelarna">Steg för steg</button>
   <button class="btn" id="btnPng">Exportera PNG</button>
 </header>
 
@@ -352,6 +364,12 @@
         </g>
       </g>
     </svg>
+    <div class="stepbar" id="stepBar" hidden>
+      <button id="stPrev" title="Föregående steg (←)" aria-label="Föregående steg">◀</button>
+      <span id="stLabel" aria-live="polite"></span>
+      <button id="stNext" title="Nästa steg (→)" aria-label="Nästa steg">▶</button>
+      <button id="stDone" title="Tillbaka till att rita (Esc)">Klar</button>
+    </div>
     <div class="hint" id="hint"><span id="hintText"></span><button id="hintClose" title="Dölj tipsen" aria-label="Dölj tipsen">×</button></div>
     <button class="hint-show" id="hintShow" hidden>Visa tips</button>
   </div>
@@ -781,6 +799,7 @@
     gObjs.innerHTML = ordered.map(objSvg).join('') + arrowsOf().map(a => stepBadge(a)).join('');
     normalizeSel();
     renderUI();
+    applyStepView();
     updateNextLabel();
     updateHint();
     updateButtons();
@@ -947,6 +966,9 @@
     $('#btnRotL').disabled = !canRotate;
     $('#btnRotR').disabled = !canRotate;
     $('#btnClear').disabled = state.objects.length === 0;
+    $('#btnSteps').disabled = stepView === null && !maxStep();
+    $('#btnSteps').title = $('#btnSteps').disabled ? 'Rita pilar först, så kan du visa övningen ett steg i taget'
+      : 'Visa övningen ett steg i taget, t.ex. för att gå igenom den med spelarna';
     const isArrow = !!(o && o.type === 'arrow');
     $('#stepDown').disabled = !isArrow || o.step <= 1;
     $('#stepUp').disabled = !isArrow;
@@ -976,6 +998,102 @@
   }
   function undo(){ stepHistory(undoStack, redoStack); }
   function redo(){ stepHistory(redoStack, undoStack); }
+
+  /* ================= Steg för steg ================= */
+  // Visningsläge: stepView = null (vanligt läge) eller steget som visas (0 = utgångsläge).
+  // Pilar i aktuellt steg syns som vanligt, tidigare steg blekt, senare inte alls.
+  // Planen går inte att ändra så länge läget är på.
+  let stepView = null;
+  const maxStep = () => arrowsOf().reduce((m, a) => Math.max(m, a.step || 0), 0);
+  const runLike = a => a.kind === 'run' || a.kind === 'dribble';
+  // Vilka spelare en löpning går från och till. Fästa ändar gäller först; annars närmaste
+  // spelare vid starten och närmaste med samma lag och etikett vid spetsen (som i beskrivningen).
+  function runEnds(a){
+    const near = (pt, maxD, ok) => {
+      let best = null, bd = maxD;
+      for (const p of state.objects){
+        if (p.type !== 'player' || (ok && !ok(p))) continue;
+        const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d <= bd){ bd = d; best = p; }
+      }
+      return best;
+    };
+    const from = playerById(a.a1) || near({ x:a.x1, y:a.y1 }, 1.8);
+    let to = playerById(a.a2);
+    const lab = from && (from.label || '').trim().toUpperCase();
+    if (!to && lab) to = near({ x:a.x2, y:a.y2 }, 1.5,
+      q => q !== from && q.team === from.team && (q.label || '').trim().toUpperCase() === lab);
+    return { from, to: to !== from ? to : null };
+  }
+  // Hur en spelare ser ut i steg s. Händelser: en löpning kommer till den eller går från den.
+  // Före första händelsen syns den bara om den först går (startplats), inte om den är en
+  // kopia som någon springer till. Därefter gäller senaste händelsen: kommit = som vanligt,
+  // gått = blek (ett "spöke" där spelaren stod).
+  function stepLooks(s){
+    const ev = new Map();
+    const add = (p, step, t) => { if (!ev.has(p.id)) ev.set(p.id, []); ev.get(p.id).push({ step, t }); };
+    for (const a of arrowsOf()){
+      if (!runLike(a)) continue;
+      const { from, to } = runEnds(a);
+      if (from) add(from, a.step, 'out');
+      if (from && to) add(to, a.step, 'in');
+    }
+    const looks = new Map();
+    for (const [id, list] of ev){
+      list.sort((x, y) => x.step - y.step || (x.t === 'in' ? -1 : 1));
+      const past = list.filter(e => e.step <= s);
+      looks.set(id, !past.length ? (list[0].t === 'in' ? 'hidden' : 'full')
+                    : past[past.length - 1].t === 'out' ? 'faded' : 'full');
+    }
+    return looks;
+  }
+  function applyStepView(){
+    if (stepView === null) return;
+    const n = maxStep();
+    if (stepView > n) stepView = n;
+    gUI.innerHTML = '';
+    const looks = stepLooks(stepView);
+    for (const o of state.objects){
+      let how = 'full';
+      if (o.type === 'arrow') how = o.step > stepView ? 'hidden' : o.step < stepView ? 'faded' : 'full';
+      else if (o.type === 'player') how = looks.get(o.id) || 'full';
+      const els = [gObjs.querySelector(`[data-id="${o.id}"]`)];
+      if (o.type === 'arrow') els.push(gObjs.querySelector(`[data-badge="${o.id}"]`));
+      for (const el of els){
+        if (!el) continue;
+        el.style.display = how === 'hidden' ? 'none' : '';
+        el.style.opacity = how === 'faded' ? (o.type === 'arrow' ? '0.25' : '0.3') : '';
+      }
+    }
+    $('#stLabel').textContent = stepView === 0 ? 'Utgångsläge' : `Steg ${stepView} av ${n}`;
+    $('#stPrev').disabled = stepView <= 0;
+    $('#stNext').disabled = stepView >= n;
+  }
+  function setStepView(v){
+    if (v !== null && !maxStep()) v = null;
+    stepView = v;
+    document.body.classList.toggle('stepmode', v !== null);
+    $('#stepBar').hidden = v === null;
+    $('#btnSteps').classList.toggle('active', v !== null);
+    if (v !== null){ setSelection([]); setTool('select'); }
+    render();
+  }
+  $('#btnSteps').addEventListener('click', () => setStepView(stepView === null ? 0 : null));
+  $('#stPrev').addEventListener('click', () => setStepView(Math.max(0, stepView - 1)));
+  $('#stNext').addEventListener('click', () => setStepView(Math.min(maxStep(), stepView + 1)));
+  $('#stDone').addEventListener('click', () => setStepView(null));
+  // I visningsläget: piltangenterna bläddrar, Esc går ur, och appens kortkommandon som
+  // ändrar planen (Ångra, Gör om, Markera alla, Duplicera, Delete) stängs av.
+  // Skrivrutor, dialoger och webbläsarens egna kortkommandon fungerar som vanligt.
+  document.addEventListener('keydown', e => {
+    if (stepView === null || e.target.matches('input, textarea') || e.target.closest('dialog')) return;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+      (e.key === 'ArrowRight' ? $('#stNext') : $('#stPrev')).click();
+    else if (e.key === 'Escape') setStepView(null);
+    else if (!(mod && 'zyad'.includes(k) && k.length === 1) && e.key !== 'Delete' && e.key !== 'Backspace') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
 
   /* ================= Verktyg ================= */
   function setTool(t){
@@ -1038,6 +1156,7 @@
     other: 'Dra för att flytta. Delete raderar.'
   };
   function hintText(){
+    if (stepView !== null) return 'Bläddra med ◀ ▶ eller piltangenterna. Bleka pilar är tidigare steg, bleka spelare har lämnat platsen. Klar eller Esc tar dig tillbaka till att rita.';
     const ids = selIds();
     if (ids.length > 1) return `${ids.length} objekt markerade. Dra i ett av dem för att flytta alla. Delete raderar, Ctrl+D duplicerar och Esc avmarkerar.`;
     const o = tool === 'select' && ids.length ? byId(ids[0]) : null;
@@ -1749,6 +1868,7 @@
     // Fråga bara om något faktiskt skulle gå förlorat
     if (hasUnsaved() && !confirm('Du har osparade ändringar. Vill du börja på en ny övning ändå? Det som inte är sparat försvinner.')) return;
     pushUndo(snapshotWithText());
+    if (stepView !== null) setStepView(null);
     state.objects = []; selected = null;
     detachFromSaved(); resetLabelCount();
     state.desc = ''; state.descGen = ''; state.purpose = ''; state.points = ''; syncDescUI();
@@ -1793,6 +1913,7 @@
         if (!confirm(msg)) return;
       }
       pushUndo(snapshotWithText());
+      if (stepView !== null) setStepView(null);
       const copy = JSON.parse(JSON.stringify(x));
       migrateRoles(copy);
       state.objects = copy.objects || [];
@@ -2071,6 +2192,8 @@
     const vb = currentViewBox();
     const clone = svg.cloneNode(true);
     clone.querySelector('#ui').remove();
+    // Bilden visar alltid hela övningen, även när Steg för steg är på
+    clone.querySelectorAll('#objs [style]').forEach(el => el.removeAttribute('style'));
     clone.removeAttribute('class'); clone.removeAttribute('style');
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     clone.setAttribute('viewBox', vb.join(' '));
