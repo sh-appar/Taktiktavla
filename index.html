@@ -149,7 +149,15 @@
   .dlg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
   .dlg-head h2{margin:0;font-size:17px}
   .dlg-body{padding:8px 18px 18px;max-height:60vh;overflow-y:auto}
-  .saved-item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f3}
+  .saved-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf0f3}
+  .thumb-btn{flex:none;padding:0;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;line-height:0;overflow:hidden}
+  .thumb-btn:hover{border-color:#1f6feb}
+  .saved-thumb{display:block;width:150px;height:80px}
+  .saved-thumb .t-arrows path{stroke-width:.22}
+  #dlg{width:min(660px,94vw)}
+  .saved-search{padding:12px 18px 2px}
+  .saved-search[hidden]{display:none}
+  .saved-search input{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
   .saved-item:last-child{border-bottom:0}
   .saved-info{flex:1;min-width:0}
   .saved-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -370,6 +378,7 @@
     <button class="btn small" id="dlgClose">Stäng</button>
   </div>
   <div class="backup-note" id="backupNote" hidden><span id="backupNoteText"></span><button class="btn small primary" id="btnBackupNow">Säkerhetskopiera nu</button></div>
+  <div class="saved-search" id="savedSearchBox"><input type="search" id="savedSearch" placeholder="Sök på namn, syfte, beskrivning…" autocomplete="off" aria-label="Sök bland övningarna"></div>
   <div class="dlg-body" id="savedList"></div>
   <div class="dlg-foot">
     <button class="btn small" id="btnExportAll" title="Spara alla övningar i en fil som säkerhetskopia (går att läsa in igen med Importera fil)">Säkerhetskopiera</button>
@@ -440,7 +449,8 @@
   });
 
   /* ================= Spelplan ================= */
-  function drawField(){
+  function drawField(){ gField.innerHTML = fieldSvg(); }
+  function fieldSvg(){
     const L = '#5b6774', lw = 0.08;
     let s = '';
     s += `<rect x="-1.2" y="-1.2" width="42.4" height="22.4" fill="#ffffff"/>`;
@@ -460,7 +470,7 @@
       s += `<circle cx="${mx(3.5)}" cy="1.5" r="0.15" fill="${L}"/>`;
       s += `<circle cx="${mx(3.5)}" cy="18.5" r="0.15" fill="${L}"/>`;
     }
-    gField.innerHTML = s;
+    return s;
   }
 
   /* ================= Objekt ================= */
@@ -775,6 +785,31 @@
     updateHint();
     updateButtons();
     persistCurrent();
+  }
+
+  // Liten bild av en sparad övning (för Mina övningar). Ritas med samma funktioner
+  // som planen: lånar state en kort stund med en kopia av övningen.
+  function thumbSvg(x){
+    const keep = state;
+    try {
+      state = { view:x.view === 'half' ? 'half' : 'full', rot:x.rot || 0,
+                objects:JSON.parse(JSON.stringify(x.objects || [])) };
+      ensureSteps(); resolveArrows();
+      // I den lilla bilden blir allt för tunt och litet: rita spelare, redskap och
+      // stegsiffror större (skalas runt sin egen punkt) och pilarna tjockare (CSS).
+      const big = s => s.replace(/transform="translate\(([^)]*)\)/g, 'transform="translate($1) scale(1.5)');
+      const arrows = state.objects.filter(o => o.type === 'arrow').map(objSvg).join('');
+      const others = state.objects.filter(o => o.type !== 'arrow').map(objSvg).join('');
+      const badges = arrowsOf().map(a => stepBadge(a)).join('');
+      const inner = fieldSvg() + `<g class="t-arrows">${arrows}</g>` + big(others + badges);
+      // Inga data-id i listan, så att de inte förväxlas med objekten på planen
+      const clean = inner.replace(/ data-(id|badge)="[^"]*"| class="obj"/g, '');
+      return `<svg class="saved-thumb" viewBox="${currentViewBox().join(' ')}" aria-hidden="true"><g transform="rotate(${viewRot()})">${clean}</g></svg>`;
+    } catch(_){
+      return '<svg class="saved-thumb" aria-hidden="true"></svg>';
+    } finally {
+      state = keep;
+    }
   }
 
   // Grön ring med ringens 8 fästpunkter. port = vald punkt (större och fylld),
@@ -1722,14 +1757,24 @@
 
   const dlg = $('#dlg');
   function renderSavedList(){
-    const list = loadSaved().sort((a,b) => b.updated - a.updated);
+    const all = loadSaved().sort((a,b) => b.updated - a.updated);
     const box = $('#savedList');
-    $('#btnExportAll').disabled = !list.length;
-    if (!list.length){ box.innerHTML = '<div class="empty">Du har inga sparade övningar ännu.</div>'; return; }
+    $('#btnExportAll').disabled = !all.length;
+    $('#savedSearchBox').hidden = !all.length;
+    if (!all.length){ box.innerHTML = '<div class="empty">Du har inga sparade övningar ännu.</div>'; return; }
+    // Sökning: varje ord måste finnas i namn, syfte, beskrivning eller coachningspunkter
+    const q = $('#savedSearch').value.trim();
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = all.filter(x => {
+      const hay = [x.name, x.purpose, x.desc, x.points].join('\n').toLowerCase();
+      return words.every(w => hay.includes(w));
+    });
+    if (!list.length){ box.innerHTML = `<div class="empty">Ingen övning matchar "${esc(q)}".</div>`; return; }
     box.innerHTML = list.map((x,i) => {
       const d = new Date(x.updated);
       const when = d.toLocaleDateString('sv-SE') + ' ' + d.toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' });
       return `<div class="saved-item">
+        <button class="thumb-btn" data-open="${i}" title="Öppna">${thumbSvg(x)}</button>
         <div class="saved-info"><div class="saved-name">${esc(x.name)}</div>${x.purpose ? `<div class="saved-purpose" title="${esc(x.purpose)}">${esc(x.purpose)}</div>` : ''}<div class="saved-date">Sparad ${when}</div></div>
         <button class="btn small primary" data-open="${i}">Öppna</button>
         <button class="btn small" data-export="${i}" title="Spara övningen som fil, t.ex. för att dela den">Exportera</button>
@@ -1978,7 +2023,8 @@
     f.text().then(importText, () => toast('Kunde inte läsa filen.'));
   });
 
-  $('#btnOpen').addEventListener('click', () => { renderSavedList(); updateBackupReminder(); dlg.showModal(); });
+  $('#btnOpen').addEventListener('click', () => { $('#savedSearch').value = ''; renderSavedList(); updateBackupReminder(); dlg.showModal(); });
+  $('#savedSearch').addEventListener('input', renderSavedList);
   updateBackupReminder();
   $('#dlgClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
