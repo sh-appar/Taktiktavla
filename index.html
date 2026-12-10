@@ -154,6 +154,13 @@
   .empty{color:var(--muted);padding:18px 0;text-align:center}
   .dlg-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
   .dlg-foot .btn:disabled{opacity:.45;cursor:default;background:#fff}
+  .backup-note{display:flex;align-items:center;gap:10px;margin:10px 18px 0;padding:9px 12px;border-radius:10px;
+    background:#fff7e6;border:1px solid #f5c26b;font-size:13px;line-height:1.35}
+  .backup-note[hidden]{display:none}
+  .backup-note span{flex:1}
+  .btn.has-dot{position:relative}
+  .btn.has-dot::after{content:'';position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;
+    background:#f59e0b;box-shadow:0 0 0 2px #fff}
   .btn.small{padding:6px 11px;min-height:34px;font-size:13px}
   .btn.danger{color:var(--danger)}
 
@@ -355,9 +362,10 @@
     <h2>Mina övningar</h2>
     <button class="btn small" id="dlgClose">Stäng</button>
   </div>
+  <div class="backup-note" id="backupNote" hidden><span id="backupNoteText"></span><button class="btn small primary" id="btnBackupNow">Säkerhetskopiera nu</button></div>
   <div class="dlg-body" id="savedList"></div>
   <div class="dlg-foot">
-    <button class="btn small" id="btnExportAll" title="Spara alla övningar i en fil, t.ex. som säkerhetskopia">Exportera alla</button>
+    <button class="btn small" id="btnExportAll" title="Spara alla övningar i en fil som säkerhetskopia (går att läsa in igen med Importera fil)">Säkerhetskopiera</button>
     <button class="btn small" id="btnImport" title="Lägg till övningar från en exporterad fil">Importera fil…</button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
   </div>
@@ -1587,7 +1595,7 @@
     try { return JSON.parse(localStorage.getItem(KEY_SAVED)) || []; } catch(_){ return []; }
   }
   function storeSaved(list){
-    try { localStorage.setItem(KEY_SAVED, JSON.stringify(list)); return true; }
+    try { localStorage.setItem(KEY_SAVED, JSON.stringify(list)); updateBackupReminder(); return true; }
     catch(_){ toast('Kunde inte spara – webbläsaren tillåter inte lagring.'); return false; }
   }
 
@@ -1714,8 +1722,50 @@
   $('#btnExportAll').addEventListener('click', () => {
     const list = loadSaved();
     if (!list.length) return;
-    exportExercises(list, 'innebandy-ovningar-' + new Date().toLocaleDateString('sv-SE'));
+    backupNow();
   });
+  $('#btnBackupNow').addEventListener('click', backupNow);
+
+  /* ---------- Säkerhetskopia ---------- */
+  // Övningarna ligger i webbläsarens lagring, som kan rensas. Påminn om att spara
+  // en kopia som fil när minst en övning ändrats och det gått 7 dagar eller 5 övningar
+  // ändrats (eller om ingen kopia gjorts än).
+  const KEY_BACKUP = 'innebandy-taktik-sakerhetskopia-v1';
+  const BACKUP_DAYS = 7, BACKUP_COUNT = 5, DAY = 24 * 3600 * 1000;
+  function lastBackup(){
+    try { const t = JSON.parse(localStorage.getItem(KEY_BACKUP))?.t; return isNum(t) ? t : 0; } catch(_){ return 0; }
+  }
+  function backupStatus(){
+    const last = lastBackup();
+    const changed = loadSaved().filter(x => (x.updated || 0) > last).length;
+    const due = changed > 0 && (!last || changed >= BACKUP_COUNT || Date.now() - last >= BACKUP_DAYS * DAY);
+    return { last, changed, due };
+  }
+  function updateBackupReminder(){
+    const st = backupStatus();
+    $('#btnOpen').classList.toggle('has-dot', st.due);
+    $('#btnOpen').title = st.due ? 'Dags att göra en säkerhetskopia av dina övningar' : '';
+    $('#backupNote').hidden = !st.due;
+    if (st.due){
+      const n = st.changed === 1 ? '1 övning har' : `${st.changed} övningar har`;
+      let when = '';
+      if (st.last){
+        const days = Math.floor((Date.now() - st.last) / DAY);
+        when = days === 0 ? ' (i dag)' : days === 1 ? ' (i går)' : ` (${days} dagar sedan)`;
+      }
+      $('#backupNoteText').textContent = st.last
+        ? `${n} ändrats sedan din senaste säkerhetskopia${when}.`
+        : `Du har inte gjort någon säkerhetskopia än. ${n} inte säkerhetskopierats.`;
+    }
+  }
+  function backupNow(){
+    const list = loadSaved();
+    if (!list.length) return;
+    exportExercises(list, 'innebandy-sakerhetskopia-' + new Date().toLocaleDateString('sv-SE'));
+    try { localStorage.setItem(KEY_BACKUP, JSON.stringify({ t: Date.now() })); } catch(_){}
+    updateBackupReminder();
+    toast('Säkerhetskopian ligger i Hämtade filer – flytta den gärna till t.ex. OneDrive eller Google Drive.');
+  }
 
   // En importerad fil kan komma från någon annan. Bygg därför upp varje övning
   // på nytt med bara kända fält och rätt datatyper – inget annat följer med.
@@ -1791,6 +1841,19 @@
     };
   }
 
+  // Övningens innehåll utan id:n (de skapas på nytt vid import), för att känna igen dubbletter
+  function contentKey(x){
+    const c = cleanExercise(x);
+    if (!c) return '';
+    const idx = new Map(c.objects.map((o, i) => [o.id, i]));
+    const objects = c.objects.map(o => {
+      const r = { ...o }; delete r.id;
+      for (const h of ['a1', 'a2']) if (r[h]) r[h] = idx.get(r[h]);
+      return r;
+    });
+    return sigOf({ ...c, objects });
+  }
+
   // "Kontring" → "Kontring (2)" → "Kontring (3)" … om namnet redan finns
   function uniqueName(name, taken){
     if (!taken.has(name.toLowerCase())) return name;
@@ -1809,19 +1872,26 @@
       return toast('Filen är skapad med en nyare version av Taktiktavlan.');
     const list = loadSaved();
     const taken = new Set(list.map(x => x.name.toLowerCase()));
-    let added = 0, skipped = 0;
+    // Innehållsnycklar för befintliga övningar, så att exakt likadana inte läggs till igen
+    const have = new Set(list.map(x => x.name.toLowerCase() + '|' + contentKey(x)));
+    let added = 0, skipped = 0, same = 0;
     for (const raw of data.ovningar){
       const x = cleanExercise(raw);
       if (!x){ skipped++; continue; }
+      if (have.has(x.name.toLowerCase() + '|' + contentKey(x))){ same++; continue; }
       x.name = uniqueName(x.name, taken);
       taken.add(x.name.toLowerCase());
       list.push(x); added++;
     }
-    if (!added) return toast('Filen innehöll inga övningar som gick att läsa.');
+    const sameTxt = same ? (same === 1 ? '1 fanns redan' : `${same} fanns redan`) : '';
+    const badTxt = skipped ? `${skipped} gick inte att läsa` : '';
+    if (!added){
+      if (same) return toast(`Inga nya övningar – ${[sameTxt, badTxt].filter(Boolean).join(', ')}.`);
+      return toast('Filen innehöll inga övningar som gick att läsa.');
+    }
     if (!storeSaved(list)) return;
     renderSavedList();
-    toast((added === 1 ? '1 övning importerad' : `${added} övningar importerade`) +
-          (skipped ? ` (${skipped} gick inte att läsa)` : ''));
+    toast([added === 1 ? '1 ny övning' : `${added} nya övningar`, sameTxt, badTxt].filter(Boolean).join(', '));
   }
 
   const importInput = $('#importFile');
@@ -1834,7 +1904,8 @@
     f.text().then(importText, () => toast('Kunde inte läsa filen.'));
   });
 
-  $('#btnOpen').addEventListener('click', () => { renderSavedList(); dlg.showModal(); });
+  $('#btnOpen').addEventListener('click', () => { renderSavedList(); updateBackupReminder(); dlg.showModal(); });
+  updateBackupReminder();
   $('#dlgClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 
