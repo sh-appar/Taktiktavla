@@ -325,7 +325,7 @@
         </g>
       </g>
     </svg>
-    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
+    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Objekt snäpper i linje med likadana objekt och till lika avstånd – håll Alt för att slippa. Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
   </div>
 
   <aside class="desc-panel" id="descPanel" hidden>
@@ -762,6 +762,8 @@
     const C = '#f59e0b';
     // Flera markerade: bara markeringar, inga handtag
     for (const id of multi){ const m = byId(id); if (m) s += selMark(m); }
+    // Hjälplinjer när ett objekt eller en grupp linjeras
+    if (drag && drag.align) s += drag.align.map(guideSvg).join('');
     // Markeringsrutan medan man drar
     if (drag && drag.mode === 'box'){
       const x = Math.min(drag.start.x, drag.cur.x), y = Math.min(drag.start.y, drag.cur.y);
@@ -1081,6 +1083,79 @@
     render();
   }
 
+  /* ================= Linjering ================= */
+  // Objekt snäpper i linje (samma x eller y) med objekt av samma sort och mot
+  // planens mittlinjer. Spelare är en sort oavsett lag. Ett enskilt objekt kan
+  // också snäppa till lika avstånd i en rad (t.ex. konor).
+  const ALIGN_TOL = 0.35;    // hur nära linjen (m) objektet måste vara för att snäppa
+  const ROW_TOL = 0.8;       // hur nära i sidled objekt måste stå för att räknas som en rad
+  const kindOf = o => o.type === 'player' ? 'player' : o.type;
+  const sameKind = (o, ok) => state.objects.filter(q => q.type !== 'arrow' && kindOf(q) === kindOf(o) && ok(q));
+
+  function alignPoint(o, x, y){
+    const others = sameKind(o, q => q.id !== o.id);
+    const best = { x:{ d:ALIGN_TOL }, y:{ d:ALIGN_TOL } };
+    const offer = (ax, v, guide) => {
+      const d = Math.abs(v - (ax === 'x' ? x : y));
+      if (d < best[ax].d) best[ax] = { d, v, guide };
+    };
+    for (const q of others){ offer('x', q.x, { x:q.x }); offer('y', q.y, { y:q.y }); }
+    offer('x', 20, { x:20 }); offer('y', 10, { y:10 });
+    // Lika avstånd: grannar i samma rad (vågrätt) eller kolumn (lodrätt)
+    for (const ax of ['x', 'y']){
+      const cross = ax === 'x' ? 'y' : 'x';
+      const c = best[cross].v ?? (cross === 'x' ? x : y);
+      const row = others.filter(q => Math.abs(q[cross] - c) < ROW_TOL).map(q => q[ax]).sort((a, b) => a - b);
+      for (let i = 0; i + 1 < row.length; i++){
+        const a = row[i], b = row[i+1], g = b - a;
+        if (g < 0.5) continue;
+        for (const v of [b + g, a - g, (a + b) / 2])
+          offer(ax, v, { space:ax, at:c, pts:[...row, v].sort((m, n) => m - n) });
+      }
+    }
+    return {
+      x: best.x.v ?? x, y: best.y.v ?? y,
+      guides: [best.x.guide, best.y.guide].filter(Boolean)
+    };
+  }
+
+  // Gruppen snäppar som ett block mot omarkerade objekt av samma sort (inga lika avstånd)
+  function alignGroup(dr, dx, dy){
+    const best = { x:{ d:ALIGN_TOL }, y:{ d:ALIGN_TOL } };
+    for (const m of dr.orig){
+      if (m.type === 'arrow') continue;
+      const px = m.x + dx, py = m.y + dy;
+      const lines = sameKind(m, q => !dr.ids.has(q.id)).map(q => ({ x:q.x, y:q.y })).concat([{ x:20, y:10 }]);
+      for (const q of lines){
+        const ddx = Math.abs(q.x - px), ddy = Math.abs(q.y - py);
+        if (ddx < best.x.d) best.x = { d:ddx, c:q.x - px, guide:{ x:q.x } };
+        if (ddy < best.y.d) best.y = { d:ddy, c:q.y - py, guide:{ y:q.y } };
+      }
+    }
+    return {
+      dx: dx + (best.x.c || 0), dy: dy + (best.y.c || 0),
+      guides: [best.x.guide, best.y.guide].filter(Boolean)
+    };
+  }
+
+  // Grön streckad hjälplinje över planen, eller (lika avstånd) en rad med markeringar
+  function guideSvg(g){
+    const L = (x1, y1, x2, y2) => `<line x1="${r2(x1)}" y1="${r2(y1)}" x2="${r2(x2)}" y2="${r2(y2)}" stroke="${SNAP_C}" stroke-width="0.06" stroke-dasharray="0.3 0.2" pointer-events="none"/>`;
+    if (g.x != null) return L(g.x, -1, g.x, 21);
+    if (g.y != null) return L(-1, g.y, 41, g.y);
+    // Lika avstånd: linje längs raden och ett litet streck vid varje objekt
+    const lo = g.pts[0], hi = g.pts[g.pts.length - 1], t = 0.35;
+    let out = '';
+    if (g.space === 'x'){
+      out += L(lo, g.at + 1.1, hi, g.at + 1.1);
+      for (const v of g.pts) out += L(v, g.at + 1.1 - t, v, g.at + 1.1 + t);
+    } else {
+      out += L(g.at + 1.1, lo, g.at + 1.1, hi);
+      for (const v of g.pts) out += L(g.at + 1.1 - t, v, g.at + 1.1 + t, v);
+    }
+    return out;
+  }
+
   /* ================= Pekare (mus & touch) ================= */
   svg.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
@@ -1203,6 +1278,8 @@
         if (o.type === 'arrow') continue;
         dx = clamp(dx, -o.x, 40 - o.x); dy = clamp(dy, -o.y, 20 - o.y);
       }
+      drag.align = null;
+      if (!e.altKey){ const r = alignGroup(drag, dx, dy); dx = r.dx; dy = r.dy; drag.align = r.guides; }
       for (const orig of drag.orig){
         const o = byId(orig.id); if (!o) continue;
         if (o.type === 'arrow'){
@@ -1232,8 +1309,11 @@
         o.x2 = drag.orig.x2 + dx; o.y2 = drag.orig.y2 + dy;
         if (drag.orig.mx != null){ o.mx = drag.orig.mx + dx; o.my = drag.orig.my + dy; }
       } else {
-        o.x = clamp(drag.orig.x + dx, 0, 40);
-        o.y = clamp(drag.orig.y + dy, 0, 20);
+        let nx = clamp(drag.orig.x + dx, 0, 40), ny = clamp(drag.orig.y + dy, 0, 20);
+        drag.align = null;
+        // Linjera mot likadana objekt och planens mittlinjer (Alt = av)
+        if (!e.altKey){ const r = alignPoint(o, nx, ny); nx = r.x; ny = r.y; drag.align = r.guides; }
+        o.x = nx; o.y = ny;
       }
     } else if (drag.mode === 'handle'){
       const o = byId(selected); if (!o) return;
