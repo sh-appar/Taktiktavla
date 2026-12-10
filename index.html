@@ -2467,17 +2467,48 @@
         const before = JSON.parse(JSON.stringify(pos));
         // Fastsnäppt start = säkert vem som gör det; annars närmaste spelare
         const actors = group.map(a => rootOf(playerById(a.a1)) || nearestPlayer({x:a.x1, y:a.y1}, before, 1.8));
+        // Samma person springer flera löpningar efter varandra i samma steg (nästa börjar
+        // där förra slutade, vid en kopia): skrivs som en mening med "och sedan".
+        const isRun = b => b.kind === 'run' || b.kind === 'dribble';
+        const follows = new Map(), followers = new Set();
+        group.forEach((a, i) => {
+          if (!isRun(a) || !actors[i]) return;
+          group.forEach((b, j) => {
+            if (j === i || follows.has(i) || followers.has(j) || !isRun(b) || actors[j] !== actors[i]) return;
+            if (dist({x:a.x2, y:a.y2}, {x:b.x1, y:b.y1}) < 1.8){ follows.set(i, j); followers.add(j); }
+          });
+        });
+        function runText(a){
+          const E = {x:a.x2, y:a.y2};
+          const verb = a.kind === 'run' ? (a.back ? 'löper baklänges' : 'löper') : 'driver bollen';
+          const curve = a.mx != null ? ' i en båge' : '';
+          const via = passing(a);
+          const endCone = gearItems.find(o => o.type === 'cone' && dist(o, E) < 0.9);
+          const dest = endCone ? `till konan ${where(E).at}` : where(E).to;
+          return { verb, rest:`${curve}${via ? ' ' + via : ''} ${dest}`.trim() };
+        }
+        const lastOf = {};   // var personen slutar efter en "och sedan"-kedja
         const sentences = group.map((a, i) => {
+          if (followers.has(i)) return null;
           const actor = actors[i];
           const S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
           const who = actor ? nameOf(actor) : (a.kind === 'pass' || a.kind === 'shot' ? 'bollhållaren' : 'en spelare');
-          if (a.kind === 'run' || a.kind === 'dribble'){
-            const verb = a.kind === 'run' ? (a.back ? 'löper baklänges' : 'löper') : 'driver bollen';
-            const curve = a.mx != null ? ' i en båge' : '';
-            const via = passing(a);
-            const endCone = gearItems.find(o => o.type === 'cone' && dist(o, E) < 0.9);
-            const dest = endCone ? `till konan ${where(E).at}` : where(E).to;
-            return cap(`${who} ${verb}${curve}${via ? ' ' + via : ''} ${dest}.`);
+          if (isRun(a)){
+            const t = runText(a);
+            // "A löper till X, sedan till Y och sedan driver bollen till Z"
+            const parts = [`${t.verb} ${t.rest}`];
+            let prev = t.verb;
+            const seen = new Set([i]);
+            for (let j = follows.get(i); j != null && !seen.has(j); j = follows.get(j)){
+              seen.add(j);
+              const u = runText(group[j]);
+              parts.push(`${u.verb === prev ? '' : u.verb + ' '}${u.rest}`);
+              prev = u.verb;
+              lastOf[actor.id] = { x:group[j].x2, y:group[j].y2 };
+            }
+            const then = parts.length < 2 ? parts[0]
+              : parts.slice(0, -1).join(', sedan ') + ' och sedan ' + parts[parts.length - 1];
+            return cap(`${who} ${then}.`);
           }
           if (a.kind === 'pass'){
             let target = null, intoRun = false;
@@ -2501,12 +2532,13 @@
           return cap(`${who} skjuter ${tgt} ${where(S).from}.`);
         });
         // Flera saker i samma steg: "A gör X, samtidigt som B gör Y och C gör Z."
-        const bare = sentences.map(s => s.replace(/\.$/, ''));
+        const bare = sentences.filter(Boolean).map(s => s.replace(/\.$/, ''));
         const rest = bare.slice(1).map(lowerFirst);
         lines.push(`Steg ${group[0].step}: ` + bare[0] + (rest.length ? ', samtidigt som ' + joinSv(rest) : '') + '.');
         group.forEach((a, i) => {
           if (actors[i] && (a.kind === 'run' || a.kind === 'dribble')) pos[actors[i].id] = { x:a.x2, y:a.y2 };
         });
+        Object.assign(pos, lastOf);
       }
     }
 
