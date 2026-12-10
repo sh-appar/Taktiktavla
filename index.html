@@ -325,7 +325,7 @@
         </g>
       </g>
     </svg>
-    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Objekt snäpper i linje med likadana objekt och till lika avstånd – håll Alt för att slippa. Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
+    <div class="hint">Tips: dra en ruta på tom yta (Markera) för att markera flera objekt, eller Skift-klicka; flytta, radera eller duplicera dem sedan tillsammans. Objekt snäpper i linje med likadana objekt och till lika avstånd – håll Alt för att slippa. Vrid ett markerat småmål eller hinder genom att dra i pricken ovanför det (Skift = steg om 15°). Dubbelklicka på en spelare eller text för att ändra den. Tryck på en pil för att ändra den: dra i ändpunkterna för att förlänga/flytta, eller i den orange mittnoden för att böja (tillbaka till mitten = rak). Pilar snäpper fast i spelare (grön prick) och följer med när spelaren flyttas – dra mot mitten för automatiskt fäste, mot ringen för att välja punkt, eller bort för att lossa. Siffran på pilen är dess steg – dra i den för att flytta den.</div>
   </div>
 
   <aside class="desc-panel" id="descPanel" hidden>
@@ -804,8 +804,30 @@
       const straightNow = dragging && drag.h === 'm' && o.mx == null;
       s += `<g data-handle="m"><circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="0.65" fill="transparent"/>
         <circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="${straightNow ? 0.32 : 0.26}" fill="${straightNow ? SNAP_C : C}" stroke="#fff" stroke-width="0.08"/></g>`;
-    } else s += selMark(o);
+    } else {
+      s += selMark(o);
+      if (o.type === 'smallgoal' || o.type === 'hurdle') s += rotHandle(o);
+    }
     gUI.innerHTML = s;
+  }
+  // Rotationshandtag: prick en bit ut i objektets "upp"-riktning, med linje in till mitten.
+  // Medan man drar visas vinkeln; grön när den snäppt till en jämn vinkel (0°, 45° …).
+  const ROT_R = 1.8, ROT_SNAP = 5;
+  function rotHandle(o){
+    const C = '#f59e0b', r = (o.rot || 0) * Math.PI / 180;
+    const hx = o.x + Math.sin(r) * ROT_R, hy = o.y - Math.cos(r) * ROT_R;
+    const dragging = drag && drag.mode === 'handle' && drag.h === 'r';
+    const col = dragging && drag.rotSnap ? SNAP_C : C;
+    let out = `<line x1="${r2(o.x)}" y1="${r2(o.y)}" x2="${r2(hx)}" y2="${r2(hy)}" stroke="${col}" stroke-width="0.06" pointer-events="none"/>
+      <g data-handle="r"><circle cx="${r2(hx)}" cy="${r2(hy)}" r="0.65" fill="transparent"/>
+      <circle cx="${r2(hx)}" cy="${r2(hy)}" r="0.28" fill="${col}" stroke="#fff" stroke-width="0.08"/></g>`;
+    if (dragging){
+      // Vinkeltexten hålls rättvänd även när halvplanen är vriden
+      const tx = hx + Math.sin(r) * 0.9, ty = hy - Math.cos(r) * 0.9;
+      out += `<text x="${r2(tx)}" y="${r2(ty)}" transform="rotate(${-viewRot()} ${r2(tx)} ${r2(ty)})" text-anchor="middle" dominant-baseline="central"
+        font-size="0.7" font-weight="700" fill="${col}" stroke="#fff" stroke-width="0.18" paint-order="stroke" pointer-events="none">${o.rot || 0}°</text>`;
+    }
+    return out;
   }
   // Orange streckad markering runt ett objekt (pilar: ett svagt sken längs pilen)
   function selMark(o){
@@ -1317,7 +1339,18 @@
       }
     } else if (drag.mode === 'handle'){
       const o = byId(selected); if (!o) return;
-      if (drag.h === 'm'){
+      if (drag.h === 'r'){
+        // Vinkel från objektets mitt till pekaren (0° = handtaget rakt upp)
+        const a = Math.atan2(p.x - o.x, -(p.y - o.y)) * 180 / Math.PI;
+        let deg = Math.round(a), snapped = false;
+        if (e.shiftKey && !e.altKey) deg = Math.round(a / 15) * 15;
+        else if (!e.altKey){
+          const near = Math.round(a / 45) * 45;
+          if (Math.abs(a - near) <= ROT_SNAP){ deg = near; snapped = true; }
+        }
+        o.rot = ((deg % 360) + 360) % 360;
+        drag.rotSnap = snapped;
+      } else if (drag.h === 'm'){
         // Böj pilen. Inom en zon runt mitten av sträckan snäpper den till rak.
         const cx = (o.x1+o.x2)/2, cy = (o.y1+o.y2)/2;
         const L = Math.hypot(o.x2-o.x1, o.y2-o.y1);
@@ -1657,7 +1690,7 @@
       case 'ball': case 'cone':
         return out;
       case 'smallgoal': case 'hurdle':
-        out.rot = angle(o.rot);
+        out.rot = isNum(o.rot) ? ((Math.round(o.rot) % 360) + 360) % 360 : 0;
         return out;
       case 'text':
         out.text = str(o.text, 200).trim();
