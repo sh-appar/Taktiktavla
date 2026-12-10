@@ -1006,9 +1006,41 @@
   let stepView = null;
   const maxStep = () => arrowsOf().reduce((m, a) => Math.max(m, a.step || 0), 0);
   const runLike = a => a.kind === 'run' || a.kind === 'dribble';
+  // En löpning kan vara ritad som flera pilar i rad, t.ex. en krokig väg. Pilar av samma
+  // slag och i samma steg räknas som en enda löpning när nästa pil börjar där förra slutade
+  // (högst CHAIN_GAP ifrån) och ingen spelare står i skarven. Ger listor av pilar i ordning;
+  // en vanlig löpning blir en lista med en pil.
+  const CHAIN_GAP = 1.0;
+  function runChains(objects){
+    const runs = objects.filter(o => o.type === 'arrow' && runLike(o));
+    const players = objects.filter(o => o.type === 'player');
+    const free = pt => !players.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 0.9);
+    const next = new Map(), hasPrev = new Set();
+    for (const a of runs){
+      if (a.a2 || !free({ x:a.x2, y:a.y2 })) continue;
+      let best = null, bd = CHAIN_GAP;
+      for (const b of runs){
+        if (b === a || b.a1 || b.kind !== a.kind || b.step !== a.step || hasPrev.has(b.id)) continue;
+        const d = Math.hypot(b.x1 - a.x2, b.y1 - a.y2);
+        if (d <= bd){ bd = d; best = b; }
+      }
+      if (best){ next.set(a.id, best); hasPrev.add(best.id); }
+    }
+    const chains = [], used = new Set();
+    for (const a of runs){
+      if (hasPrev.has(a.id)) continue;
+      const c = [];
+      for (let n = a; n && !used.has(n.id); n = next.get(n.id)){ c.push(n); used.add(n.id); }
+      chains.push(c);
+    }
+    for (const a of runs) if (!used.has(a.id)) chains.push([a]);   // slingor utan början
+    return chains;
+  }
   // Vilka spelare en löpning går från och till. Fästa ändar gäller först; annars närmaste
   // spelare vid starten och närmaste med samma lag och etikett vid spetsen (som i beskrivningen).
-  function runEnds(a){
+  // last = sista pilen när löpningen är ritad som flera pilar i rad.
+  function runEnds(a, last){
+    last = last || a;
     const near = (pt, maxD, ok) => {
       let best = null, bd = maxD;
       for (const p of state.objects){
@@ -1019,9 +1051,9 @@
       return best;
     };
     const from = playerById(a.a1) || near({ x:a.x1, y:a.y1 }, 1.8);
-    let to = playerById(a.a2);
+    let to = playerById(last.a2);
     const lab = from && (from.label || '').trim().toUpperCase();
-    if (!to && lab) to = near({ x:a.x2, y:a.y2 }, 1.5,
+    if (!to && lab) to = near({ x:last.x2, y:last.y2 }, 1.5,
       q => q !== from && q.team === from.team && (q.label || '').trim().toUpperCase() === lab);
     return { from, to: to !== from ? to : null };
   }
@@ -1032,11 +1064,11 @@
   function stepLooks(s){
     const ev = new Map();
     const add = (p, step, t) => { if (!ev.has(p.id)) ev.set(p.id, []); ev.get(p.id).push({ step, t }); };
-    for (const a of arrowsOf()){
-      if (!runLike(a)) continue;
-      const { from, to } = runEnds(a);
-      if (from) add(from, a.step, 'out');
-      if (from && to) add(to, a.step, 'in');
+    for (const c of runChains(state.objects)){
+      const step = c[0].step;
+      const { from, to } = runEnds(c[0], c[c.length - 1]);
+      if (from) add(from, step, 'out');
+      if (from && to) add(to, step, 'in');
     }
     const looks = new Map();
     for (const [id, list] of ev){
@@ -2267,7 +2299,17 @@
   function describe(){
     const objs = state.objects;
     const players = objs.filter(o => o.type === 'player');
-    const arrows = objs.filter(o => o.type === 'arrow');
+    // Löpningar ritade som flera pilar i rad blir en enda löpning (segs = pilarna den består av)
+    const chainOf = new Map();
+    for (const c of runChains(objs)) if (c.length > 1) chainOf.set(c[0].id, c);
+    const inChain = new Set([...chainOf.values()].flatMap(c => c.slice(1).map(a => a.id)));
+    const arrows = objs.filter(o => o.type === 'arrow' && !inChain.has(o.id)).map(a => {
+      const c = chainOf.get(a.id);
+      if (!c) return a;
+      const z = c[c.length - 1];
+      return { ...a, x2:z.x2, y2:z.y2, a2:z.a2, p2:z.p2, segs:c,
+               mx: c.some(s => s.mx != null) ? 0 : null, back: c.every(s => s.back) };
+    });
     const texts = objs.filter(o => o.type === 'text');
     if (!objs.length) return 'Planen är tom. Lägg ut spelare och rita pilar, och tryck sedan på "Skapa från ritningen".';
 
@@ -2405,12 +2447,14 @@
 
       // Redskap som pilen passerar (inte de vid start eller mål)
       function passing(a){
-        const g = arrowGeom(a), S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
+        const S = {x:a.x1, y:a.y1}, E = {x:a.x2, y:a.y2};
+        const geoms = (a.segs || [a]).map(arrowGeom);
         let cones = 0, hurdles = 0;
         for (const o of gearItems){
           if (dist(o, S) < 0.9 || dist(o, E) < 0.9) continue;
           let md = Infinity;
-          for (let s = 0; s <= g.L; s += 0.25){ const p = pointAt(g, s); md = Math.min(md, Math.hypot(p.x - o.x, p.y - o.y)); }
+          for (const g of geoms)
+            for (let s = 0; s <= g.L; s += 0.25){ const p = pointAt(g, s); md = Math.min(md, Math.hypot(p.x - o.x, p.y - o.y)); }
           if (md < 1.0){ if (o.type === 'cone') cones++; else hurdles++; }
         }
         const parts = [], word = a.mx != null ? 'runt' : 'förbi';
