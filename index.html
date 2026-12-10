@@ -431,6 +431,13 @@
   const r2 = v => Math.round(v*100)/100;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const snapshot = () => JSON.stringify(state.objects);
+  // Som snapshot men med texterna (syfte, beskrivning, coachningspunkter). Används bara
+  // när ett steg tömmer texterna, så att Ångra tar tillbaka dem. Vanliga steg rör inte
+  // texterna, annars skulle Ångra av ett drag också backa det man skrivit.
+  const TEXT_KEYS = ['desc', 'descGen', 'purpose', 'points'];
+  const snapshotWithText = () => JSON.stringify({
+    objects: state.objects, text: Object.fromEntries(TEXT_KEYS.map(k => [k, state[k]]))
+  });
 
   /* ================= Spelplan ================= */
   function drawField(){
@@ -920,20 +927,20 @@
     if (undoStack.length > 150) undoStack.shift();
     redoStack = [];
   }
-  function undo(){
-    if (!undoStack.length) return;
-    redoStack.push(snapshot());
-    state.objects = JSON.parse(undoStack.pop());
+  // Flyttar ett steg från en stapel till den andra. Ett steg med texter sparar
+  // även nuläget med texter, så att Gör om kan tömma dem igen.
+  function stepHistory(from, to){
+    if (!from.length) return;
+    const s = JSON.parse(from.pop());
+    const withText = !Array.isArray(s);
+    to.push(withText ? snapshotWithText() : snapshot());
+    state.objects = withText ? s.objects : s;
+    if (withText){ Object.assign(state, s.text); syncDescUI(); }
     if (selected && !byId(selected)) selected = null;
     render();
   }
-  function redo(){
-    if (!redoStack.length) return;
-    undoStack.push(snapshot());
-    state.objects = JSON.parse(redoStack.pop());
-    if (selected && !byId(selected)) selected = null;
-    render();
-  }
+  function undo(){ stepHistory(undoStack, redoStack); }
+  function redo(){ stepHistory(redoStack, undoStack); }
 
   /* ================= Verktyg ================= */
   function setTool(t){
@@ -1557,9 +1564,12 @@
   $('#btnClear').addEventListener('click', () => {
     if (!state.objects.length) return;
     if (!confirm('Vill du rensa hela planen? (Du kan ångra med Ångra-knappen.)')) return;
-    pushUndo(snapshot());
+    pushUndo(snapshotWithText());
     state.objects = [];
     selected = null; resetLabelCount();
+    // Texterna hör till ritningen som försvann, så de töms också
+    for (const k of TEXT_KEYS) state[k] = '';
+    syncDescUI();
     // Den som rensar börjar på något nytt: släpp kopplingen till den sparade
     // övningen så att den inte skrivs över av misstag (den finns kvar i Mina övningar).
     const was = loadedName;
@@ -1703,7 +1713,7 @@
   $('#btnNew').addEventListener('click', () => {
     // Fråga bara om något faktiskt skulle gå förlorat
     if (hasUnsaved() && !confirm('Du har osparade ändringar. Vill du börja på en ny övning ändå? Det som inte är sparat försvinner.')) return;
-    pushUndo(snapshot());
+    pushUndo(snapshotWithText());
     state.objects = []; selected = null;
     detachFromSaved(); resetLabelCount();
     state.desc = ''; state.descGen = ''; state.purpose = ''; state.points = ''; syncDescUI();
