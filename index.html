@@ -236,7 +236,7 @@
         <div class="chips" id="labelChips"></div>
         <div class="next-row">
           <label for="label" title="Etiketten som nästa spelare får. Skriv en egen siffra eller bokstav för att börja räkna därifrån.">Nästa:</label>
-          <input id="label" type="text" value="1" maxlength="3" autocomplete="off">
+          <input id="label" type="text" value="1" maxlength="3" autocomplete="off" placeholder="–">
         </div>
       </div>
     </div>
@@ -889,7 +889,8 @@
   try { const m = localStorage.getItem(KEY_LABELMODE); if (['num','abc','pos'].includes(m)) labelMode = m; } catch(_){}
   let labelTeam = 'home';     // laget vars räkning visas (senast valda spelarverktyg)
   let labelFloor = {};        // "home-num" → 7, "away-abc" → teckenkod … (egen startpunkt)
-  let labelOnce = null;       // engångsval (MV, Ingen, egen text) för nästa spelare
+  let labelOnce = null;       // engångsval (MV, egen text) för nästa spelare
+  let labelNone = false;      // "Ingen": ligger kvar tills man väljer något annat
   let posLabel = 'C';         // vald position i Pos-läget
 
   function nextAuto(){
@@ -910,7 +911,7 @@
     }
     return '';   // alla bokstäver A–Z är upptagna
   }
-  const nextLabel = () => labelOnce !== null ? labelOnce : nextAuto();
+  const nextLabel = () => labelOnce !== null ? labelOnce : labelNone ? '' : nextAuto();
 
   function renderLabelChips(){
     const list = ['MV', ...(labelMode === 'pos' ? POS_LABELS : []), ''];
@@ -921,12 +922,12 @@
     labelInput.value = nextLabel();
     $$('#labelMode button').forEach(b => b.classList.toggle('active', b.dataset.mode === labelMode));
     // Markera snabbvalet som gäller (räknade siffror/bokstäver markerar inget)
-    const chosen = labelOnce !== null || labelMode === 'pos';
+    const chosen = labelOnce !== null || labelNone || labelMode === 'pos';
     const cur = nextLabel();
     $$('#labelChips .chip').forEach(c => c.classList.toggle('active', chosen && c.dataset.label === cur));
   }
   $$('#labelMode button').forEach(b => b.addEventListener('click', () => {
-    labelMode = b.dataset.mode; labelOnce = null;
+    labelMode = b.dataset.mode; labelOnce = null; labelNone = false;
     try { localStorage.setItem(KEY_LABELMODE, labelMode); } catch(_){}
     renderLabelChips(); updateNextLabel();
   }));
@@ -935,14 +936,16 @@
     if (!c) return;
     const l = c.dataset.label;
     // I Pos-läget är positionen ett varaktigt val; MV och Ingen gäller bara nästa spelare
-    if (labelMode === 'pos' && l && l !== 'MV'){ posLabel = l; labelOnce = null; }
-    else labelOnce = l;
+    labelOnce = null; labelNone = false;
+    if (l === '') labelNone = true;   // Ingen gäller tills vidare
+    else if (labelMode === 'pos' && l !== 'MV') posLabel = l;
+    else labelOnce = l;                // MV gäller bara nästa spelare
     updateNextLabel();
   });
   labelInput.addEventListener('input', () => {
     const v = labelInput.value.trim().slice(0,3);
     const key = labelTeam + '-' + labelMode;
-    labelOnce = null;
+    labelOnce = null; labelNone = false;
     if (labelMode === 'num' && /^\d+$/.test(v) && +v >= 1) labelFloor[key] = +v;
     else if (labelMode === 'abc' && /^[A-Za-z]$/.test(v)) labelFloor[key] = v.toUpperCase().charCodeAt(0);
     else if (labelMode === 'pos' && v) posLabel = v.toUpperCase();
