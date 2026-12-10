@@ -722,22 +722,34 @@
       </g>`;
     }
 
-    // Baklänges: rak löplinje med en rad små bågar ovanpå (alla åt samma håll)
-    let arcs = '';
+    // Baklänges: kedja av överlappande bågar som växlar sida ( ) ( ), alla lika långa
+    // så att kedjan går jämnt ut, och en fristående öppen pilspets.
     if (o.back && o.kind === 'run'){
-      const step = 0.6, r = step / 2, from = 0.35, to = bodyLen - 0.2;
-      const n = Math.max(1, Math.floor((to - from) / step));
-      let a = '';
-      for (let i = 0; i < n; i++){
-        const p0 = pointAt(g, from + i * step), p1 = pointAt(g, from + (i + 1) * step);
-        a += `M${r2(p0.x)} ${r2(p0.y)}A${r} ${r} 0 0 1 ${r2(p1.x)} ${r2(p1.y)}`;
+      const side = 0.1, bulge = 0.22, seg = 0.7, overlap = 0.3, from = 0.15;
+      const avail = L - head - 0.2 - from;
+      let chain = '';
+      if (avail > 0.2){
+        const k1 = 1 - overlap;
+        const n = Math.max(1, Math.round((avail - seg) / (seg * k1)) + 1);
+        const len = avail / (1 + (n - 1) * k1), stepLen = len * k1;
+        for (let k = 0; k < n; k++){
+          const s0 = from + k * stepLen, s1 = s0 + len, sign = k % 2 ? 1 : -1;
+          const off = (q, extra) => ({ x: q.x - q.ty * (side + extra) * sign, y: q.y + q.tx * (side + extra) * sign });
+          const p0 = off(pointAt(g, s0), 0), p1 = off(pointAt(g, s1), 0), c = off(pointAt(g, (s0 + s1) / 2), bulge * 2);
+          chain += `M${r2(p0.x)} ${r2(p0.y)}Q${r2(c.x)} ${r2(c.y)} ${r2(p1.x)} ${r2(p1.y)}`;
+        }
       }
-      arcs = `<path d="${a}" fill="none" stroke="${INK}" stroke-width="${sw * 0.8}" stroke-linecap="round"/>`;
+      const ohw = 0.32;
+      const headPath = `M${r2(bx + nx*ohw)} ${r2(by + ny*ohw)}L${r2(o.x2)} ${r2(o.y2)}L${r2(bx - nx*ohw)} ${r2(by - ny*ohw)}`;
+      return `<g data-id="${o.id}" class="obj">${hit}
+        <path d="${chain}" fill="none" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round"/>
+        <path d="${headPath}" fill="none" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>`;
     }
     const dash = o.kind === 'pass' ? ' stroke-dasharray="0.35 0.25"' : '';
     const pts = `${r2(o.x2)},${r2(o.y2)} ${r2(bx+nx*hw)},${r2(by+ny*hw)} ${r2(bx-nx*hw)},${r2(by-ny*hw)}`;
     return `<g data-id="${o.id}" class="obj">${hit}
-      <path d="${d}" fill="none" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${arcs}
+      <path d="${d}" fill="none" stroke="${INK}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash}/>
       <polygon points="${pts}" fill="${INK}"/>
     </g>`;
   }
