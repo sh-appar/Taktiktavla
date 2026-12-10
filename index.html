@@ -102,7 +102,15 @@
     flex:1;min-height:160px;resize:none;border:1px solid var(--line);border-radius:9px;
     padding:10px;font:inherit;font-size:14px;line-height:1.45;color:var(--text);
   }
-  #descText:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  #descText:focus,#purposeText:focus,#pointsText:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .field-label{font-size:13px;font-weight:600;margin-bottom:-4px}
+  .field-label span{font-weight:400;color:var(--muted)}
+  #purposeText,#pointsText{
+    border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:14px;
+    line-height:1.45;color:var(--text);
+  }
+  #pointsText{resize:vertical;min-height:70px}
+  .saved-purpose{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .desc-note{font-size:12px;color:var(--muted);line-height:1.4}
   .btn.active{background:var(--accent-soft);border-color:var(--accent);color:#0b3d91;font-weight:600}
 
@@ -187,7 +195,7 @@
   <button class="btn primary" id="btnSave">Spara</button>
   <button class="btn" id="btnOpen">Mina övningar</button>
   <button class="btn" id="btnNew">Ny övning</button>
-  <button class="btn" id="btnDesc">Beskrivning</button>
+  <button class="btn" id="btnDesc" title="Syfte, coachningspunkter och beskrivning">Om övningen</button>
   <button class="btn" id="btnPng">Exportera PNG</button>
 </header>
 
@@ -322,12 +330,17 @@
 
   <aside class="desc-panel" id="descPanel" hidden>
     <div class="desc-head">
-      <h2>Beskrivning av övningen</h2>
+      <h2>Om övningen</h2>
       <button class="btn small" id="descClose">Stäng</button>
     </div>
+    <label class="field-label" for="purposeText">Syfte</label>
+    <input id="purposeText" type="text" maxlength="200" autocomplete="off" placeholder="T.ex. snabba omställningar efter bollvinst">
+    <label class="field-label" for="pointsText">Coachningspunkter <span>(en per rad)</span></label>
+    <textarea id="pointsText" rows="4" placeholder="Huvudet uppe&#10;Pass i löpriktningen&#10;Avsluta snabbt"></textarea>
+    <label class="field-label" for="descText">Beskrivning</label>
     <button class="btn primary" id="btnDescGen">Skapa från ritningen</button>
     <textarea id="descText" placeholder="Tryck på &quot;Skapa från ritningen&quot; eller skriv själv…"></textarea>
-    <div class="desc-note">Du kan redigera texten fritt. Den sparas med övningen och följer med under bilden när du exporterar PNG.</div>
+    <div class="desc-note">Allt här sparas med övningen och följer med under bilden när du exporterar PNG. "Skapa från ritningen" ändrar bara beskrivningen.</div>
   </aside>
 </div>
 
@@ -364,7 +377,7 @@
   // desc = beskrivningstexten, descGen = senast genererade text (för att se om den redigerats)
   // labels:2 = etikettformat där varje spelare själv bär pos:true om etiketten är en position
   // (äldre format hade en gemensam inställning "roles" för hela övningen, se migrateRoles)
-  let state = { name:'', view:'full', rot:0, objects:[], desc:'', descGen:'', labels:2 };
+  let state = { name:'', view:'full', rot:0, objects:[], desc:'', descGen:'', purpose:'', points:'', labels:2 };
   // Rotation (grader medurs) gäller bara halvplan
   const viewRot = () => state.view === 'half' ? (state.rot || 0) : 0;
   let loadedName = null;
@@ -1363,7 +1376,9 @@
   // "Fingeravtryck" av det som sparas, för att se om något ändrats sedan sparning.
   // Talen avrundas så att små räkneavvikelser inte räknas som ändringar.
   const sigOf = x => JSON.stringify(
-    { objects:x.objects || [], view:x.view || 'full', rot:x.rot || 0, desc:x.desc || '' },
+    { objects:x.objects || [], view:x.view || 'full', rot:x.rot || 0, desc:x.desc || '',
+      // Syfte/coachningspunkter bara när de finns, så att äldre sparade övningar inte ser ändrade ut
+      ...(x.purpose ? { purpose:x.purpose } : {}), ...(x.points ? { points:x.points } : {}) },
     (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v);
   const contentSig = () => sigOf(state);
 
@@ -1385,7 +1400,8 @@
   }
   // Finns det något på planen som skulle gå förlorat?
   function hasUnsaved(){
-    if (!loadedName) return state.objects.length > 0 || !!(state.desc || '').trim();
+    if (!loadedName) return state.objects.length > 0 || !!(state.desc || '').trim()
+      || !!(state.purpose || '').trim() || !!(state.points || '').trim();
     return contentSig() !== savedSig;
   }
   // Glöm kopplingen till en sparad övning: nästa Spara blir en ny övning
@@ -1414,6 +1430,7 @@
     const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
     const item = { name, view:state.view, rot:state.rot || 0, objects:state.objects,
                    desc:state.desc || '', descGen:state.descGen || '', labels:2,
+                   purpose:state.purpose || '', points:state.points || '',
                    updated:Date.now() };
     if (i >= 0){
       const isOpen = loadedName && loadedName.toLowerCase() === name.toLowerCase();
@@ -1443,7 +1460,7 @@
     pushUndo(snapshot());
     state.objects = []; selected = null;
     detachFromSaved(); resetLabelCount();
-    state.desc = ''; state.descGen = ''; syncDescUI();
+    state.desc = ''; state.descGen = ''; state.purpose = ''; state.points = ''; syncDescUI();
     render();
   });
 
@@ -1457,7 +1474,7 @@
       const d = new Date(x.updated);
       const when = d.toLocaleDateString('sv-SE') + ' ' + d.toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' });
       return `<div class="saved-item">
-        <div class="saved-info"><div class="saved-name">${esc(x.name)}</div><div class="saved-date">Sparad ${when}</div></div>
+        <div class="saved-info"><div class="saved-name">${esc(x.name)}</div>${x.purpose ? `<div class="saved-purpose" title="${esc(x.purpose)}">${esc(x.purpose)}</div>` : ''}<div class="saved-date">Sparad ${when}</div></div>
         <button class="btn small primary" data-open="${i}">Öppna</button>
         <button class="btn small" data-export="${i}" title="Spara övningen som fil, t.ex. för att dela den">Exportera</button>
         <button class="btn small danger" data-del="${i}">Ta bort</button>
@@ -1480,7 +1497,8 @@
       state.objects = copy.objects || [];
       state.name = x.name; nameInput.value = x.name; loadedName = x.name; setSelection([]);
       state.rot = x.rot || 0; resetLabelCount();
-      state.desc = x.desc || ''; state.descGen = x.descGen || ''; syncDescUI();
+      state.desc = x.desc || ''; state.descGen = x.descGen || '';
+      state.purpose = x.purpose || ''; state.points = x.points || ''; syncDescUI();
       setView(x.view || 'full');
       savedSig = contentSig();   // efter ritningen, då pilarnas lägen är uträknade
       persistCurrent();
@@ -1593,6 +1611,7 @@
     return {
       name, view: x.view === 'half' ? 'half' : 'full', rot: angle(x.rot), objects,
       desc: str(x.desc, 20000), descGen: str(x.descGen, 20000), labels: 2,
+      purpose: str(x.purpose, 200), points: str(x.points, 5000),
       updated: isNum(x.updated) ? x.updated : Date.now()
     };
   }
@@ -1696,7 +1715,14 @@
     img.onload = () => {
       const name = nameInput.value.trim();
       const titleH = name ? 150 : 0;
-      const desc = (state.desc || '').trim();
+      // Under bilden: Syfte, beskrivningen och Coachningspunkter (tomma delar hoppas över)
+      const purpose = (state.purpose || '').trim();
+      const points = (state.points || '').split('\n').map(t => t.trim().replace(/^[–•*-]\s*/, '')).filter(Boolean);
+      const desc = [
+        purpose ? 'Syfte\n' + purpose : '',
+        (state.desc || '').trim(),
+        points.length ? 'Coachningspunkter\n' + points.map(t => '• ' + t).join('\n') : ''
+      ].filter(Boolean).join('\n\n');
       const MARGIN = 70;
       // Mät först hur mycket plats beskrivningen behöver
       let descH = 0;
@@ -1976,6 +2002,8 @@
   const descPanel = $('#descPanel'), descText = $('#descText');
   function syncDescUI(){
     descText.value = state.desc || '';
+    $('#purposeText').value = state.purpose || '';
+    $('#pointsText').value = state.points || '';
     $('#btnDesc').classList.toggle('active', !descPanel.hidden);
   }
   function generateDesc(askFirst){
@@ -1993,6 +2021,8 @@
   $('#descClose').addEventListener('click', () => { descPanel.hidden = true; syncDescUI(); });
   $('#btnDescGen').addEventListener('click', () => generateDesc(true));
   descText.addEventListener('input', () => { state.desc = descText.value; persistCurrent(); });
+  $('#purposeText').addEventListener('input', e => { state.purpose = e.target.value; persistCurrent(); });
+  $('#pointsText').addEventListener('input', e => { state.points = e.target.value; persistCurrent(); });
 
   /* ================= Övrigt ================= */
   let toastTimer;
@@ -2019,6 +2049,8 @@
       nameInput.value = state.name;
       state.desc = typeof cur.desc === 'string' ? cur.desc : '';
       state.descGen = typeof cur.descGen === 'string' ? cur.descGen : '';
+      state.purpose = typeof cur.purpose === 'string' ? cur.purpose : '';
+      state.points = typeof cur.points === 'string' ? cur.points : '';
       if (cur.labels !== 2){
         // Från äldre version: översätt etiketterna. Var övningen sparad oförändrad
         // (fingeravtrycket hade då även med "roles"), räknas den fortfarande som sparad.
