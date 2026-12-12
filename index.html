@@ -678,6 +678,45 @@
       a.x1 = e1.x; a.y1 = e1.y; a.x2 = e2.x; a.y2 = e2.y;
     }
   }
+  /* ---------- Snäpp: bollen sitter fast i en spelare ----------
+     o.hold = id på spelaren som har bollen. Bollen ligger då på en fast plats
+     snett nedanför till höger om spelaren (på skärmen, även när halvplanen är
+     vriden) och följer med när spelaren flyttas. x/y räknas om vid varje ritning. */
+  const BALL_OFF = 0.55;
+  const BALL_SNAP_R = 1.4;   // så nära spelarens mitt bollen ska vara för att fästa (och sitta kvar)
+  function ballSpot(pl){
+    const r = viewRot() * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return { x: pl.x + BALL_OFF*c + BALL_OFF*s, y: pl.y - BALL_OFF*s + BALL_OFF*c };
+  }
+  function resolveBalls(){
+    const taken = new Set();   // en spelare kan bara ha en boll
+    for (const b of state.objects){
+      if (b.type !== 'ball' || !b.hold) continue;
+      const pl = playerById(b.hold);
+      if (!pl || taken.has(pl.id)){ delete b.hold; continue; }
+      taken.add(pl.id);
+      const q = ballSpot(pl);
+      b.x = q.x; b.y = q.y;
+    }
+  }
+  // Närmaste spelare inom snäppavståndet som inte redan har en annan boll
+  function ballHolderAt(p, ballId){
+    const taken = new Set(state.objects.filter(b => b.type === 'ball' && b.hold && b.id !== ballId).map(b => b.hold));
+    let best = null, bd = BALL_SNAP_R;
+    for (const o of state.objects){
+      if (o.type !== 'player' || taken.has(o.id)) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d <= bd){ bd = d; best = o; }
+    }
+    return best;
+  }
+  // Grön ring runt spelaren och en markering där bollen hamnar
+  function ballRing(pl){
+    const q = ballSpot(pl);
+    return `<circle cx="${r2(pl.x)}" cy="${r2(pl.y)}" r="${ATTACH_R}" fill="${SNAP_C}" fill-opacity="0.12" stroke="${SNAP_C}" stroke-width="0.1" pointer-events="none"/>
+      <circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="0.34" fill="none" stroke="${SNAP_C}" stroke-width="0.09" pointer-events="none"/>`;
+  }
+
   // Fäst en pilände i en spelare: nära mitten = automatiskt fäste,
   // annars den av ringens 8 punkter som ligger närmast pekaren.
   function attachEnd(o, h, pl, p){
@@ -794,6 +833,7 @@
   function render(){
     ensureSteps();
     resolveArrows();
+    resolveBalls();
     // Pilar ritas underst så att de inte täcker spelarnas nummer
     const ordered = state.objects.filter(o => o.type === 'arrow')
       .concat(state.objects.filter(o => o.type !== 'arrow'));
@@ -815,7 +855,7 @@
     try {
       state = { view:x.view === 'half' ? 'half' : 'full', rot:x.rot || 0,
                 objects:JSON.parse(JSON.stringify(x.objects || [])) };
-      ensureSteps(); resolveArrows();
+      ensureSteps(); resolveArrows(); resolveBalls();
       // I den lilla bilden blir allt för tunt och litet: rita spelare, redskap och
       // stegsiffror större (skalas runt sin egen punkt) och pilarna tjockare (CSS).
       const big = s => s.replace(/transform="translate\(([^)]*)\)/g, 'transform="translate($1) scale(1.5)');
@@ -849,7 +889,10 @@
   // Förhandsvisning när man hovrar med musen nära en spelare med ett pilverktyg valt
   function updateHover(e){
     let next = null;
-    if (!drag && e && e.pointerType === 'mouse' && tool.startsWith('arrow-')){
+    if (!drag && e && e.pointerType === 'mouse' && tool === 'ball' && !e.altKey){
+      const pl = ballHolderAt(svgPoint(e));
+      if (pl) next = { id:pl.id, ball:true };
+    } else if (!drag && e && e.pointerType === 'mouse' && tool.startsWith('arrow-')){
       const p = svgPoint(e), pl = playerAt(p);
       if (pl){
         const tmp = {};
@@ -867,7 +910,7 @@
     const o = selected && byId(selected);
     let s = '';
     const hp = hoverSnap && !drag && playerById(hoverSnap.id);
-    if (hp) s += snapRing(hp, hoverSnap.port);
+    if (hp) s += hoverSnap.ball ? ballRing(hp) : snapRing(hp, hoverSnap.port);
     const C = '#f59e0b';
     // Flera markerade: bara markeringar, inga handtag
     for (const id of multi){ const m = byId(id); if (m) s += selMark(m); }
@@ -914,6 +957,9 @@
       s += `<g data-handle="m"><circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="0.65" fill="transparent"/>
         <circle cx="${r2(m.x)}" cy="${r2(m.y)}" r="${straightNow ? 0.32 : 0.26}" fill="${straightNow ? SNAP_C : C}" stroke="#fff" stroke-width="0.08"/></g>`;
     } else {
+      // Boll som sitter fast: visa vem den sitter fast i
+      const holder = o.type === 'ball' && playerById(o.hold);
+      if (holder) s += ballRing(holder);
       s += selMark(o);
       if (o.type === 'smallgoal' || o.type === 'hurdle') s += rotHandle(o);
     }
@@ -1264,7 +1310,7 @@
   function setTool(t){
     tool = t;
     if (t === 'home' || t === 'away') labelTeam = t;
-    if (!t.startsWith('arrow-')) hoverSnap = null;
+    if (!t.startsWith('arrow-') && t !== 'ball') hoverSnap = null;
     $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
     svg.classList.toggle('placing', t !== 'select');
     renderUI();
@@ -1311,13 +1357,15 @@
     home: 'Klicka på planen för att sätta ut en spelare. Sätt ut den vid spetsen av en löppil, så blir det samma spelare på en ny plats.',
     arrow: 'Dra från en spelare för att rita, så fäster pilen i spelaren (grön prick). Nästan raka pilar snäpper till raka.',
     gear: 'Klicka på planen för att sätta ut. Objekt snäpper i linje med likadana objekt och till lika avstånd. Håll Alt för att slippa.',
-    text: 'Klicka där kommentaren ska stå.'
+    text: 'Klicka där kommentaren ska stå.',
+    ball: 'Klicka vid en spelare så fäster bollen hos spelaren (grön ring) och följer med när spelaren flyttas. Håll Alt för att lägga bollen fritt.'
   };
   const SEL_HINTS = {
     player: 'Dra för att flytta. Dubbelklicka för att ändra etiketten. Delete raderar.',
     arrow: 'Dra i ändpunkterna för att flytta dem eller fästa dem i en spelare, och i den orange mittpunkten för att böja. Siffran är steget: ändra den med − och + eller med en siffertangent.',
     goal: 'Dra i pricken ovanför för att vrida (Skift ger steg om 15°). Dra i objektet för att flytta det. Delete raderar.',
     text: 'Dubbelklicka för att ändra texten. Dra för att flytta. Delete raderar.',
+    ball: 'Dra bollen till en spelare för att fästa den, eller bort från spelaren för att lossa den. Håll Alt för att slippa snäppningen. Delete raderar.',
     other: 'Dra för att flytta. Delete raderar.'
   };
   function hintText(){
@@ -1330,8 +1378,10 @@
       if (o.type === 'arrow') return SEL_HINTS.arrow + (o.kind === 'run' ? ' Byt mellan Framåt och Baklänges under pilverktygen.' : '');
       if (o.type === 'smallgoal' || o.type === 'hurdle') return SEL_HINTS.goal;
       if (o.type === 'text') return SEL_HINTS.text;
+      if (o.type === 'ball') return SEL_HINTS.ball;
       return SEL_HINTS.other;
     }
+    if (tool === 'ball') return TOOL_HINTS.ball;
     if (tool === 'home' || tool === 'away') return TOOL_HINTS.home;
     if (tool === 'arrow-run') return TOOL_HINTS.arrow + ' Välj Framåt eller Baklänges under pilverktygen.';
     if (tool.startsWith('arrow-')) return TOOL_HINTS.arrow;
@@ -1538,6 +1588,8 @@
         if (c.mx != null){ c.mx += OFF; c.my += OFF; }
       } else {
         c.x = clamp(c.x + OFF, 0, 40); c.y = clamp(c.y + OFF, 0, 20);
+        // Boll: följer med kopian av sin spelare, annars ligger kopian fritt
+        if (c.hold){ if (map.has(c.hold)) c.hold = map.get(c.hold).id; else delete c.hold; }
       }
       if (c.type === 'player'){
         const L = (c.label || '').trim();
@@ -1646,6 +1698,9 @@
     // Med spelarverktyget vid spetsen av en löpning: sätt ut kopian, även om pilen
     // (eller dess handtag) ligger under muspekaren
     const atTip = (tool === 'home' || tool === 'away') && !!runTipAt(p, tool);
+    // Med bollverktyget på en spelare utan boll: lägg bollen hos spelaren
+    const ballOn = tool === 'ball' && !e.altKey && oEl && !hEl && !bEl
+      && playerById(oEl.dataset.id) && ballHolderAt(byId(oEl.dataset.id)) === byId(oEl.dataset.id);
     const hitId = oEl && !hEl && !bEl ? oEl.dataset.id : null;
     const drawing = tool.startsWith('arrow-');
 
@@ -1698,7 +1753,7 @@
       // Kommer ihåg om man tryckte på en befintlig pil (tryck = markera den)
       const hitArrow = oEl && byId(oEl.dataset.id)?.type === 'arrow' ? oEl.dataset.id : null;
       drag = { mode:'new-arrow', id:o.id, before, hitArrow, start:p, ptr:p };
-    } else if (oEl){
+    } else if (oEl && !ballOn){
       const o = byId(oEl.dataset.id);
       selected = o.id;
       const now = Date.now();
@@ -1732,6 +1787,9 @@
     } else {
       pushUndo(before);
       const o = placeObject(tool, p);
+      // Boll som sätts ut vid en spelare fäster hos spelaren (Alt = lägg den fritt)
+      const holder = o.type === 'ball' && !e.altKey && ballHolderAt(o, o.id);
+      if (holder) o.hold = holder.id;
       selected = o.id;
       drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before:null, moved:false };
     }
@@ -1769,6 +1827,8 @@
           o.x1 = orig.x1 + dx; o.y1 = orig.y1 + dy; o.x2 = orig.x2 + dx; o.y2 = orig.y2 + dy;
           if (orig.mx != null){ o.mx = orig.mx + dx; o.my = orig.my + dy; }
         } else {
+          // Boll fäst i en spelare som står kvar lossnar och följer med gruppen
+          if (o.type === 'ball' && orig.hold && !drag.ids.has(orig.hold)) delete o.hold;
           o.x = orig.x + dx; o.y = orig.y + dy;
         }
       }
@@ -1789,9 +1849,15 @@
       } else {
         let nx = clamp(drag.orig.x + dx, 0, 40), ny = clamp(drag.orig.y + dy, 0, 20);
         drag.align = null;
-        // Linjera mot likadana objekt och planens mittlinjer (Alt = av)
-        if (!e.altKey){ const r = alignPoint(o, nx, ny); nx = r.x; ny = r.y; drag.align = r.guides; }
-        o.x = nx; o.y = ny;
+        // Bollen fäster hos en spelare den dras nära; dras den bort lossnar den (Alt = av)
+        const holder = o.type === 'ball' && !e.altKey && ballHolderAt({ x:nx, y:ny }, o.id);
+        if (holder) o.hold = holder.id;   // resolveBalls lägger bollen på sin plats
+        else {
+          if (o.type === 'ball') delete o.hold;
+          // Linjera mot likadana objekt och planens mittlinjer (Alt = av)
+          if (!e.altKey){ const r = alignPoint(o, nx, ny); nx = r.x; ny = r.y; drag.align = r.guides; }
+          o.x = nx; o.y = ny;
+        }
       }
     } else if (drag.mode === 'handle'){
       const o = byId(selected); if (!o) return;
@@ -2226,6 +2292,11 @@
       pairs.push([raw, c]);
     }
     for (const [raw, c] of pairs){
+      if (c.type === 'ball'){
+        const t = typeof raw.hold === 'string' ? idMap.get(raw.hold) : null;
+        if (t && t.type === 'player') c.hold = t.id;
+        continue;
+      }
       if (c.type !== 'arrow') continue;
       for (const k of ['a1','a2']){
         const t = typeof raw[k] === 'string' ? idMap.get(raw[k]) : null;
@@ -2253,7 +2324,7 @@
     const idx = new Map(c.objects.map((o, i) => [o.id, i]));
     const objects = c.objects.map(o => {
       const r = { ...o }; delete r.id;
-      for (const h of ['a1', 'a2']) if (r[h]) r[h] = idx.get(r[h]);
+      for (const h of ['a1', 'a2', 'hold']) if (r[h]) r[h] = idx.get(r[h]);
       return r;
     });
     return sigOf({ ...c, objects });
@@ -2542,7 +2613,9 @@
     const looseBalls = [];
     for (const b of balls){
       const startPos = Object.fromEntries(people.map(p => [p.id, p]));
-      const h = nearestPlayer(b, startPos, 1.2);
+      // Fäst boll: spelaren den sitter i. Äldre övningar: närmaste spelare inom 1,2 m
+      const held = b.hold && players.find(p => p.id === b.hold);
+      const h = held ? rootOf(held) : nearestPlayer(b, startPos, 1.2);
       if (h) holders.add(h.id); else looseBalls.push(b);
     }
     lines.push('Uppställning');
