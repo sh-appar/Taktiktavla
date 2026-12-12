@@ -681,12 +681,16 @@
   /* ---------- Snäpp: bollen sitter fast i en spelare ----------
      o.hold = id på spelaren som har bollen. Bollen ligger då på en fast plats
      snett nedanför till höger om spelaren (på skärmen, även när halvplanen är
-     vriden) och följer med när spelaren flyttas. x/y räknas om vid varje ritning. */
-  const BALL_OFF = 0.55;
-  const BALL_SNAP_R = 1.4;   // så nära spelarens mitt bollen ska vara för att fästa (och sitta kvar)
+     vriden) och följer med när spelaren flyttas. x/y räknas om vid varje ritning.
+     Platsen ligger mellan två av pilarnas fästpunkter och utanför ringen, så att
+     både bollen och alla fästpunkter syns. */
+  const BALL_ANG = 67.5;     // grader på skärmen: 0 = höger, 90 = rakt nedåt
+  const BALL_DIST = 1.02;    // från spelarens mitt till bollens mitt
+  const BALL_SNAP_R = 1.7;   // så nära spelarens mitt bollen ska vara för att fästa (och sitta kvar)
   function ballSpot(pl){
+    const a = BALL_ANG * Math.PI / 180, ox = Math.cos(a) * BALL_DIST, oy = Math.sin(a) * BALL_DIST;
     const r = viewRot() * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-    return { x: pl.x + BALL_OFF*c + BALL_OFF*s, y: pl.y - BALL_OFF*s + BALL_OFF*c };
+    return { x: pl.x + ox*c + oy*s, y: pl.y - ox*s + oy*c };
   }
   function resolveBalls(){
     const taken = new Set();   // en spelare kan bara ha en boll
