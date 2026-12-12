@@ -22,6 +22,7 @@
     display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;
     padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);
   }
+  header .btn-pair{display:flex;gap:10px}   /* Steg för steg och Spela upp hålls ihop på samma rad */
   header h1{font-size:18px;margin:0 8px 0 0;white-space:nowrap}
   header h1 span{color:var(--accent)}
   .spacer{flex:1}
@@ -30,7 +31,7 @@
     padding:8px 13px;font-size:14px;cursor:pointer;min-height:38px;white-space:nowrap;
   }
   .btn:hover{background:#f5f7fa}
-  #btnSteps:disabled{opacity:.45;cursor:default;background:#fff}
+  #btnSteps:disabled,#btnPlay:disabled{opacity:.45;cursor:default;background:#fff}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover{background:#185bc4}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
@@ -231,7 +232,10 @@
   <button class="btn" id="btnOpen">Mina övningar</button>
   <button class="btn" id="btnNew">Ny övning</button>
   <button class="btn" id="btnDesc" title="Syfte, coachningspunkter och beskrivning">Om övningen</button>
-  <button class="btn" id="btnSteps" title="Visa övningen ett steg i taget, t.ex. för att gå igenom den med spelarna">Steg för steg</button>
+  <span class="btn-pair">
+  <button class="btn" id="btnSteps"title="Visa övningen ett steg i taget, t.ex. för att gå igenom den med spelarna">Steg för steg</button>
+  <button class="btn" id="btnPlay" title="Spela upp hela övningen från början">▶ Spela upp</button>
+  </span>
   <button class="btn" id="btnPng">Exportera PNG</button>
 </header>
 
@@ -366,6 +370,7 @@
       </g>
     </svg>
     <div class="stepbar" id="stepBar" hidden>
+      <button id="stRestart" title="Till början (Home)" aria-label="Till början">↺</button>
       <button id="stPrev" title="Föregående steg (←)" aria-label="Föregående steg">◀</button>
       <span id="stLabel" aria-live="polite"></span>
       <button id="stNext" title="Nästa steg (→)" aria-label="Nästa steg">▶</button>
@@ -1021,6 +1026,9 @@
     $('#btnSteps').disabled = stepView === null && !maxStep();
     $('#btnSteps').title = $('#btnSteps').disabled ? 'Rita pilar först, så kan du visa övningen ett steg i taget'
       : 'Visa övningen ett steg i taget, t.ex. för att gå igenom den med spelarna';
+    $('#btnPlay').disabled = !maxStep();
+    $('#btnPlay').title = $('#btnPlay').disabled ? 'Rita pilar först, så kan du spela upp övningen'
+      : 'Spela upp hela övningen från början';
     const isArrow = !!(o && o.type === 'arrow');
     $('#stepDown').disabled = !isArrow || o.step <= 1;
     $('#stepUp').disabled = !isArrow;
@@ -1244,6 +1252,7 @@
     }
     $('#stLabel').textContent = stepView === 0 ? 'Utgångsläge' : `Steg ${stepView} av ${n}`;
     $('#stPrev').disabled = stepView <= 0;
+    $('#stRestart').disabled = stepView <= 0;
     $('#stNext').disabled = stepView >= n;
   }
   function setStepView(v, keepPlaying){
@@ -1258,6 +1267,7 @@
   }
   $('#btnSteps').addEventListener('click', () => setStepView(stepView === null ? 0 : null));
   $('#stPrev').addEventListener('click', () => setStepView(Math.max(0, stepView - 1)));
+  $('#stRestart').addEventListener('click', () => setStepView(0));
   $('#stNext').addEventListener('click', () => { stopPlaying(); stepForward(); });
   $('#stDone').addEventListener('click', () => setStepView(null));
 
@@ -1408,11 +1418,20 @@
   }
   function stopPlaying(){ playing = false; clearTimeout(playTimer); updatePlay(); }
   function playNext(){ if (playing && !stepForward()) stopPlaying(); }
+  function startPlaying(){
+    playing = true; updatePlay();
+    playTimer = setTimeout(playNext, 300);
+  }
   $('#stPlay').addEventListener('click', () => {
     if (playing){ stopPlaying(); return; }
     if (stepView >= maxStep()) setStepView(0);   // från början igen
-    playing = true; updatePlay();
-    playTimer = setTimeout(playNext, 300);
+    startPlaying();
+  });
+  // Spela upp (huvudraden): öppna stegraden vid utgångsläget och spela hela övningen
+  $('#btnPlay').addEventListener('click', () => {
+    if (!maxStep()) return;
+    setStepView(0);
+    startPlaying();
   });
   // I visningsläget: piltangenterna bläddrar, Esc går ur, och appens kortkommandon som
   // ändrar planen (Ångra, Gör om, Markera alla, Duplicera, Delete) stängs av.
@@ -1422,6 +1441,12 @@
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
       (e.key === 'ArrowRight' ? $('#stNext') : $('#stPrev')).click();
+    else if (e.key === 'Home') $('#stRestart').click();
+    else if (e.key === ' ' && !mod){
+      // En knapp med fokus skulle annars också "klickas" av mellanslaget
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+      $('#stPlay').click();
+    }
     else if (e.key === 'Escape') setStepView(null);
     else if (!(mod && 'zyad'.includes(k) && k.length === 1) && e.key !== 'Delete' && e.key !== 'Backspace') return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -1490,7 +1515,7 @@
     other: 'Dra för att flytta. Delete raderar.'
   };
   function hintText(){
-    if (stepView !== null) return '▶ spelar upp nästa steg och Spela kör hela övningen (piltangenterna fungerar också). Bleka pilar är tidigare steg, bleka spelare har lämnat platsen. Klar eller Esc tar dig tillbaka till att rita.';
+    if (stepView !== null) return '▶ spelar upp nästa steg och Spela kör hela övningen (mellanslag startar och pausar, piltangenterna bläddrar). ↺ går tillbaka till början. Bleka pilar är tidigare steg, bleka spelare har lämnat platsen. Klar eller Esc tar dig tillbaka till att rita.';
     const ids = selIds();
     if (ids.length > 1) return `${ids.length} objekt markerade. Dra i ett av dem för att flytta alla. Delete raderar, Ctrl+D duplicerar och Esc avmarkerar.`;
     const o = tool === 'select' && ids.length ? byId(ids[0]) : null;
