@@ -1131,6 +1131,93 @@
     }
     return looks;
   }
+  /* ---------- Bollen i Steg för steg ----------
+     Räknar fram var varje boll är efter varje steg. Passning: bollen åker längs pilen till
+     mottagaren (eller blir liggande där pilen slutar). Skott: bollen blir liggande vid pilens
+     spets. Löpning med boll: bollen följer spelaren. Löpning utan boll: bollen ligger kvar.
+     En lös boll tas av den som springer fram till den. Ägaren är spelaren (kopian) där hen
+     står just då. states[s] = Map bollens id → { owner } eller { owner:null, x, y }. */
+  const BALL_TAKE_R = 1.5;
+  function ballPlan(){
+    const players = state.objects.filter(o => o.type === 'player');
+    const nearP = (pt, maxD, ok) => {
+      let best = null, bd = maxD;
+      for (const p of players){
+        if (ok && !ok(p)) continue;
+        const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d <= bd){ bd = d; best = p; }
+      }
+      return best;
+    };
+    const posOf = st => st.owner ? ballSpot(st.owner) : { x:st.x, y:st.y };
+    const shown = (looks, p) => (looks.get(p.id) || 'full') === 'full';
+    // Utgångsläget: fäst boll, eller (äldre övningar) en spelare inom 1,2 m
+    const look0 = stepLooks(0), owned = new Set();
+    let cur = new Map();
+    for (const b of state.objects.filter(o => o.type === 'ball')){
+      let owner = playerById(b.hold) || nearP(b, 1.2, p => shown(look0, p) && !owned.has(p.id));
+      if (owner && owned.has(owner.id)) owner = null;
+      if (owner) owned.add(owner.id);
+      cur.set(b.id, owner ? { owner } : { owner:null, x:b.x, y:b.y });
+    }
+    const states = [cur], events = [[]];
+    const chains = runChains(state.objects);
+    let looksPrev = look0;
+    for (let s = 1, n = maxStep(); s <= n; s++){
+      const looksNow = stepLooks(s);
+      const next = new Map(cur), taken = new Set(), ev = [];
+      const legs = chains.filter(c => c[0].step === s)
+        .map(c => ({ c, kind:c[0].kind, ...runEnds(c[0], c[c.length - 1]) })).filter(l => l.from);
+      const arriving = new Set(legs.filter(l => l.to).map(l => l.to.id));
+      const ballOf = pl => { for (const [id, st] of cur) if (st.owner === pl && !taken.has(id)) return id; return null; };
+      const looseNear = pt => {
+        let best = null, bd = BALL_TAKE_R;
+        for (const [id, st] of cur){
+          if (st.owner || taken.has(id)) continue;
+          const d = Math.hypot(st.x - pt.x, st.y - pt.y);
+          if (d <= bd){ bd = d; best = id; }
+        }
+        return best;
+      };
+      // Passningar och skott först (de slås i början av steget)
+      for (const a of arrowsOf().filter(a => a.step === s && (a.kind === 'pass' || a.kind === 'shot'))){
+        const from = playerById(a.a1) || nearP({ x:a.x1, y:a.y1 }, 1.8, p => shown(looksPrev, p));
+        const bid = (from && ballOf(from)) || looseNear({ x:a.x1, y:a.y1 });
+        if (!bid) continue;
+        taken.add(bid);
+        const to = a.kind === 'shot' ? null
+          : playerById(a.a2) || nearP({ x:a.x2, y:a.y2 }, 1.8, p => p !== from && shown(looksNow, p));
+        const end = to ? ballSpot(to) : { x:a.x2, y:a.y2 };
+        ev.push({ bid, type:'pass', path:[posOf(cur.get(bid)), ...arrowGeom(a).pts, end], intoRun:!!to && arriving.has(to.id) });
+        next.set(bid, to ? { owner:to } : { owner:null, x:end.x, y:end.y });
+      }
+      // Löpningar: med boll följer bollen med, utan boll ligger den kvar
+      for (const l of legs){
+        const bid = ballOf(l.from) || (l.kind === 'dribble' ? looseNear(l.from) : null);
+        if (!bid) continue;
+        taken.add(bid);
+        if (l.kind === 'run'){ next.set(bid, { owner:null, ...posOf(cur.get(bid)) }); continue; }
+        const last = l.c[l.c.length - 1];
+        ev.push({ bid, type:'dribble', from:l.from });
+        next.set(bid, l.to ? { owner:l.to } : { owner:null, ...ballSpot({ x:last.x2, y:last.y2 }) });
+      }
+      // Lös boll: den som springer fram till den tar den
+      for (const [id, st] of next){
+        if (st.owner) continue;
+        let best = null, bd = BALL_TAKE_R;
+        for (const l of legs){
+          if (!l.to || [...next.values()].some(q => q.owner === l.to)) continue;
+          const d = Math.hypot(l.to.x - st.x, l.to.y - st.y);
+          if (d <= bd){ bd = d; best = l.to; }
+        }
+        if (best) next.set(id, { owner:best });
+      }
+      cur = next; states.push(cur); events.push(ev); looksPrev = looksNow;
+    }
+    return { states, events, posOf };
+  }
+  const placeAt = (el, p) => el.setAttribute('transform', `translate(${r2(p.x)} ${r2(p.y)}) rotate(${-viewRot()})`);
+
   function applyStepView(){
     if (stepView === null) return;
     const n = maxStep();
@@ -1148,6 +1235,12 @@
         el.style.display = how === 'hidden' ? 'none' : '';
         el.style.opacity = how === 'faded' ? (o.type === 'arrow' ? '0.25' : '0.3') : '';
       }
+    }
+    // Bollarna ligger där de är efter det här steget
+    const plan = ballPlan();
+    for (const [id, st] of plan.states[stepView] || []){
+      const el = elOf(id);
+      if (el) placeAt(el, plan.posOf(st));
     }
     $('#stLabel').textContent = stepView === 0 ? 'Utgångsläge' : `Steg ${stepView} av ${n}`;
     $('#stPrev').disabled = stepView <= 0;
@@ -1201,6 +1294,7 @@
       k.el.removeAttribute('mask'); k.m.remove();
       if (k.badge) k.badge.style.visibility = '';
     }
+    for (const b of anim.balls || []) b.el.setAttribute('transform', b.orig);
     anim = null;
   }
   function animateStep(s){
@@ -1236,9 +1330,10 @@
       }
       // Vändpunkterna syns (som spöken) först när spelaren har passerat dem
       const wayEls = ways.map(w => ({ el:elOf(w.p.id), at:w.s / P.L })).filter(w => w.el);
-      const m = { el, P, temp, orig:el.getAttribute('transform'), ways:wayEls };
+      const m = { el, P, temp, orig:el.getAttribute('transform'), ways:wayEls, fromIds:new Set(trip.map(l => l.from.id)) };
       m.place = e => {
         const p = pointOn(P, e * P.L);
+        m.cur = p;   // bollen som spelaren driver följer med härifrån
         el.setAttribute('transform', `translate(${r2(p.x)} ${r2(p.y)}) rotate(${-viewRot()})`);
         for (const w of wayEls) w.el.style.visibility = e >= w.at ? '' : 'hidden';
       };
@@ -1259,14 +1354,36 @@
       m.appendChild(p); defs.appendChild(m); el.setAttribute('mask', `url(#${id})`);
       masks.push({ el, p, m, part:part.get(a.id), badge:gObjs.querySelector(`[data-badge="${a.id}"]`) });
     }
+    // Bollarna: åker längs passningen, följer spelaren som driver den, annars ligger de
+    // kvar där de var före steget (en lös boll som någon springer till flyttas när steget är klart)
+    const plan = ballPlan(), balls = [];
+    for (const [id, st] of plan.states[s - 1] || []){
+      const el = elOf(id); if (!el) continue;
+      const ev = plan.events[s].find(v => v.bid === id);
+      const b = { el, orig:el.getAttribute('transform') };
+      const mover = ev && ev.type === 'dribble' && movers.find(m => m.fromIds.has(ev.from.id));
+      if (ev && ev.type === 'pass'){
+        const P = polyPath(ev.path);
+        b.place = (e, q) => placeAt(el, pointOn(P, (ev.intoRun ? e : q) * P.L));
+      } else if (mover){
+        b.place = () => placeAt(el, ballSpot(mover.cur));
+      } else {
+        const p0 = plan.posOf(st);
+        b.place = () => placeAt(el, p0);
+      }
+      balls.push(b);
+    }
     const runMs = movers.length ? clamp(Math.max(...movers.map(m => m.P.L)) / RUN_SPEED * 1000, RUN_MIN, RUN_MAX) : 0;
     const dur = Math.max(PASS_MS, runMs);
     const t0 = performance.now();
-    anim = { movers, masks, raf:0 };
+    anim = { movers, masks, balls, raf:0 };
+    for (const m of movers) m.place(0);
+    for (const b of balls) b.place(0, 0);
     const frame = now => {
       const t = clamp((now - t0) / dur, 0, 1);
       const e = ease(clamp((now - t0) / (runMs || 1), 0, 1)), q = ease(clamp((now - t0) / PASS_MS, 0, 1));
       for (const m of movers) m.place(e);
+      for (const b of balls) b.place(e, q);
       for (const k of masks){
         const v = k.part ? clamp((e - k.part.off) / (k.part.len || 1), 0, 1) : q;
         k.p.setAttribute('stroke-dasharray', v + ' 1');
