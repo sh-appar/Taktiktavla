@@ -692,7 +692,46 @@
   const BALL_ANG = 67.5;     // grader på skärmen: 0 = höger, 90 = rakt nedåt
   const BALL_DIST = 1.02;    // från spelarens mitt till bollens mitt
   const BALL_SNAP_R = 1.7;   // så nära spelarens mitt bollen ska vara för att fästa (och sitta kvar)
-  function ballSpot(pl){
+  // Har spelaren en löpning med boll (annars en passning eller ett skott) från sig, ligger
+  // bollen rakt i den riktningen, på pilens början. BALL_SIDE vrider platsen åt sidan
+  // (35° provades men 0° valdes). dir = riktning i radianer på planen; utelämnad =
+  // räknas ut från spelarens pilar (utan egna pilar: hur spelaren fick bollen).
+  const BALL_SIDE = 0;
+  function ballDir(pl){
+    let best = null;
+    for (const a of arrowsOf()){
+      if (a.kind === 'run') continue;   // löpning utan boll: bollen ligger kvar
+      const mine = a.a1 ? a.a1 === pl.id : Math.hypot(a.x1 - pl.x, a.y1 - pl.y) < 1.2;
+      if (!mine) continue;
+      const rank = (a.kind === 'dribble' ? 0 : 1000) + (a.step || 0);
+      if (!best || rank < best.rank) best = { a, rank };
+    }
+    if (best){
+      const g = arrowGeom(best.a), p = pointAt(g, Math.min(1.5, g.L));
+      return Math.atan2(p.y - pl.y, p.x - pl.x);
+    }
+    // Ingen egen pil: titta på hur spelaren fick bollen (senaste steget gäller).
+    // Kom hen med bollen i en löpning med boll ligger den kvar i löpriktningen;
+    // tog hen emot en passning ligger den på sidan som passningen kom från.
+    let inc = null;
+    for (const a of arrowsOf()){
+      if (a.kind !== 'dribble' && a.kind !== 'pass') continue;
+      const mine = a.a2 ? a.a2 === pl.id : Math.hypot(a.x2 - pl.x, a.y2 - pl.y) < 1.2;
+      if (!mine) continue;
+      const rank = (a.step || 0) * 2 + (a.kind === 'dribble' ? 1 : 0);
+      if (!inc || rank > inc.rank) inc = { a, rank };
+    }
+    if (!inc) return null;
+    const g = arrowGeom(inc.a), q = pointAt(g, Math.max(0, g.L - 1.5));
+    const dir = Math.atan2(inc.a.y2 - q.y, inc.a.x2 - q.x);   // riktningen pilen kommer in med
+    return inc.a.kind === 'dribble' ? dir : dir + Math.PI;
+  }
+  function ballSpot(pl, dir){
+    if (dir === undefined) dir = pl.id ? ballDir(pl) : null;
+    if (dir != null){
+      const d = dir + BALL_SIDE * Math.PI / 180;
+      return { x: pl.x + Math.cos(d) * BALL_DIST, y: pl.y + Math.sin(d) * BALL_DIST };
+    }
     const a = BALL_ANG * Math.PI / 180, ox = Math.cos(a) * BALL_DIST, oy = Math.sin(a) * BALL_DIST;
     const r = viewRot() * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
     return { x: pl.x + ox*c + oy*s, y: pl.y - ox*s + oy*c };
@@ -1343,7 +1382,11 @@
       const m = { el, P, temp, orig:el.getAttribute('transform'), ways:wayEls, fromIds:new Set(trip.map(l => l.from.id)) };
       m.place = e => {
         const p = pointOn(P, e * P.L);
-        m.cur = p;   // bollen som spelaren driver följer med härifrån
+        // Bollen som spelaren driver följer med härifrån, framför spelaren i löpriktningen
+        const ahead = pointOn(P, Math.min(P.L, e * P.L + 0.3)), behind = pointOn(P, Math.max(0, e * P.L - 0.3));
+        const dx = ahead.x - behind.x, dy = ahead.y - behind.y;
+        if (Math.hypot(dx, dy) > 1e-3) m.dir = Math.atan2(dy, dx);
+        m.cur = p;
         el.setAttribute('transform', `translate(${r2(p.x)} ${r2(p.y)}) rotate(${-viewRot()})`);
         for (const w of wayEls) w.el.style.visibility = e >= w.at ? '' : 'hidden';
       };
@@ -1376,7 +1419,12 @@
         const P = polyPath(ev.path);
         b.place = (e, q) => placeAt(el, pointOn(P, (ev.intoRun ? e : q) * P.L));
       } else if (mover){
-        b.place = () => placeAt(el, ballSpot(mover.cur));
+        // Framför spelaren i löpriktningen; sista biten glider bollen till sin plats efter steget
+        const end = plan.posOf(plan.states[s].get(id));
+        b.place = e => {
+          const p = ballSpot(mover.cur, mover.dir ?? null), f = ease(clamp((e - 0.85) / 0.15, 0, 1));
+          placeAt(el, { x:p.x + (end.x - p.x) * f, y:p.y + (end.y - p.y) * f });
+        };
       } else {
         const p0 = plan.posOf(st);
         b.place = () => placeAt(el, p0);
