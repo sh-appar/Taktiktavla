@@ -465,12 +465,15 @@
   const r2 = v => Math.round(v*100)/100;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const snapshot = () => JSON.stringify(state.objects);
-  // Som snapshot men med texterna (syfte, beskrivning, coachningspunkter). Används bara
-  // när ett steg tömmer texterna, så att Ångra tar tillbaka dem. Vanliga steg rör inte
-  // texterna, annars skulle Ångra av ett drag också backa det man skrivit.
+  // Som snapshot men med texterna (syfte, beskrivning, coachningspunkter) och resten av
+  // övningen: namnet, kopplingen till den sparade övningen, vyn och vridningen. Används
+  // när ett steg byter ut hela övningen (Öppna, Ny övning, Rensa), så att Ångra tar
+  // tillbaka allt. Vanliga steg rör inte texterna, annars skulle Ångra av ett drag
+  // också backa det man skrivit.
   const TEXT_KEYS = ['desc', 'descGen', 'purpose', 'points'];
   const snapshotWithText = () => JSON.stringify({
-    objects: state.objects, text: Object.fromEntries(TEXT_KEYS.map(k => [k, state[k]]))
+    objects: state.objects, text: Object.fromEntries(TEXT_KEYS.map(k => [k, state[k]])),
+    doc: { name: state.name || '', loadedName, savedSig, view: state.view, rot: state.rot || 0 }
   });
 
   /* ================= Spelplan ================= */
@@ -1093,6 +1096,13 @@
     state.objects = withText ? s.objects : s;
     if (withText){ Object.assign(state, s.text); syncDescUI(); }
     if (selected && !byId(selected)) selected = null;
+    if (withText && s.doc){
+      state.name = s.doc.name; nameInput.value = s.doc.name;
+      loadedName = s.doc.loadedName; savedSig = s.doc.savedSig;
+      state.rot = s.doc.rot;
+      setView(s.doc.view);   // ritar om planen
+      return;
+    }
     render();
   }
   function undo(){ stepHistory(undoStack, redoStack); }
