@@ -2377,7 +2377,10 @@
   function backupNow(){
     const list = loadSaved();
     if (!list.length) return;
-    exportExercises(list, 'innebandy-sakerhetskopia-' + new Date().toLocaleDateString('sv-SE'));
+    // Datum och klockslag i namnet (t.ex. …-2026-12-13-2215), så att kopiorna skiljs åt
+    // och sorteras i tidsordning. Inget kolon: det går inte i filnamn i Windows.
+    const now = new Date(), pad = n => String(n).padStart(2, '0');
+    exportExercises(list, 'innebandy-sakerhetskopia-' + now.toLocaleDateString('sv-SE') + '-' + pad(now.getHours()) + pad(now.getMinutes()));
     try { localStorage.setItem(KEY_BACKUP, JSON.stringify({ t: Date.now() })); } catch(_){}
     updateBackupReminder();
     toast('Säkerhetskopian ligger i Hämtade filer – flytta den gärna till t.ex. OneDrive eller Google Drive.');
