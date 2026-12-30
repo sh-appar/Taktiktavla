@@ -1,0 +1,316 @@
+{
+ "version": "d15a052",
+ "aktuell": {
+  "name": "Testövning",
+  "view": "full",
+  "rot": 0,
+  "objects": [
+   {
+    "id": "wkspga23",
+    "x": 22,
+    "y": 10,
+    "type": "player",
+    "team": "home",
+    "label": "C"
+   },
+   {
+    "id": "o6z1bknf",
+    "x": 28.000001907348633,
+    "y": 5.000000476837158,
+    "type": "player",
+    "team": "home",
+    "label": "2"
+   },
+   {
+    "id": "cdulom1k",
+    "x": 25.999998092651367,
+    "y": 11.999999046325684,
+    "type": "player",
+    "team": "away",
+    "label": "1"
+   },
+   {
+    "id": "msluuq88",
+    "x": 22.399999618530273,
+    "y": 10.90000057220459,
+    "type": "ball"
+   },
+   {
+    "id": "0smt8fmk",
+    "type": "arrow",
+    "kind": "pass",
+    "x1": 22.614577127767795,
+    "y1": 9.487852605176313,
+    "x2": 27.385424779580838,
+    "y2": 5.512147871660845,
+    "step": 1,
+    "a1": "wkspga23",
+    "a2": "o6z1bknf"
+   },
+   {
+    "id": "mtgvgnlv",
+    "type": "arrow",
+    "kind": "run",
+    "x1": 28.565687377254513,
+    "y1": 5.565685856829752,
+    "x2": 31.000001907348633,
+    "y2": 8,
+    "step": 2,
+    "a1": "o6z1bknf"
+   },
+   {
+    "id": "p4eknb3q",
+    "type": "arrow",
+    "kind": "shot",
+    "x1": 31.000001907348633,
+    "y1": 8,
+    "x2": 36.30000305175781,
+    "y2": 10,
+    "step": 3
+   },
+   {
+    "id": "jtt2xjh3",
+    "x": 10,
+    "y": 3.999999761581421,
+    "type": "cone"
+   },
+   {
+    "id": "lege391u",
+    "x": 11.999999046325684,
+    "y": 15,
+    "type": "hurdle",
+    "rot": 0
+   },
+   {
+    "id": "ul0y8y6z",
+    "x": 8,
+    "y": 10,
+    "type": "smallgoal",
+    "rot": 0
+   },
+   {
+    "id": "plyrtgp2",
+    "type": "text",
+    "x": 4,
+    "y": 2,
+    "text": "Byt sida efter 5 min"
+   }
+  ],
+  "desc": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+  "descGen": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+  "roles": true,
+  "loadedName": "Testövning",
+  "savedSig": "{\"objects\":[{\"id\":\"wkspga23\",\"x\":22,\"y\":10,\"type\":\"player\",\"team\":\"home\",\"label\":\"C\"},{\"id\":\"o6z1bknf\",\"x\":28,\"y\":5,\"type\":\"player\",\"team\":\"home\",\"label\":\"2\"},{\"id\":\"cdulom1k\",\"x\":26,\"y\":12,\"type\":\"player\",\"team\":\"away\",\"label\":\"1\"},{\"id\":\"msluuq88\",\"x\":22.4,\"y\":10.9,\"type\":\"ball\"},{\"id\":\"0smt8fmk\",\"type\":\"arrow\",\"kind\":\"pass\",\"x1\":22.61,\"y1\":9.49,\"x2\":27.39,\"y2\":5.51,\"step\":1,\"a1\":\"wkspga23\",\"a2\":\"o6z1bknf\"},{\"id\":\"mtgvgnlv\",\"type\":\"arrow\",\"kind\":\"run\",\"x1\":28.57,\"y1\":5.57,\"x2\":31,\"y2\":8,\"step\":2,\"a1\":\"o6z1bknf\"},{\"id\":\"p4eknb3q\",\"type\":\"arrow\",\"kind\":\"shot\",\"x1\":31,\"y1\":8,\"x2\":36.3,\"y2\":10,\"step\":3},{\"id\":\"jtt2xjh3\",\"x\":10,\"y\":4,\"type\":\"cone\"},{\"id\":\"lege391u\",\"x\":12,\"y\":15,\"type\":\"hurdle\",\"rot\":0},{\"id\":\"ul0y8y6z\",\"x\":8,\"y\":10,\"type\":\"smallgoal\",\"rot\":0},{\"id\":\"plyrtgp2\",\"type\":\"text\",\"x\":4,\"y\":2,\"text\":\"Byt sida efter 5 min\"}],\"view\":\"full\",\"rot\":0,\"desc\":\"Uppställning\\nSpelform: 2 mot 1.\\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\\nMotståndare: motståndare 1 centralt i mittzonen.\\nRedskap: 1 kon, 1 småmål och 1 hinder.\\n\\nGenomförande\\nSteg 1: Centern passar till spelare 2.\\nSteg 2: Spelare 2 löper till ytan framför mål.\\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\\n\\nAnteckningar\\n– Byt sida efter 5 min\",\"roles\":true}"
+ },
+ "sparade": [
+  {
+   "name": "Testövning",
+   "view": "full",
+   "rot": 0,
+   "objects": [
+    {
+     "id": "wkspga23",
+     "x": 22,
+     "y": 10,
+     "type": "player",
+     "team": "home",
+     "label": "C"
+    },
+    {
+     "id": "o6z1bknf",
+     "x": 28.000001907348633,
+     "y": 5.000000476837158,
+     "type": "player",
+     "team": "home",
+     "label": "2"
+    },
+    {
+     "id": "cdulom1k",
+     "x": 25.999998092651367,
+     "y": 11.999999046325684,
+     "type": "player",
+     "team": "away",
+     "label": "1"
+    },
+    {
+     "id": "msluuq88",
+     "x": 22.399999618530273,
+     "y": 10.90000057220459,
+     "type": "ball"
+    },
+    {
+     "id": "0smt8fmk",
+     "type": "arrow",
+     "kind": "pass",
+     "x1": 22.614577127767795,
+     "y1": 9.487852605176313,
+     "x2": 27.385424779580838,
+     "y2": 5.512147871660845,
+     "step": 1,
+     "a1": "wkspga23",
+     "a2": "o6z1bknf"
+    },
+    {
+     "id": "mtgvgnlv",
+     "type": "arrow",
+     "kind": "run",
+     "x1": 28.565687377254513,
+     "y1": 5.565685856829752,
+     "x2": 31.000001907348633,
+     "y2": 8,
+     "step": 2,
+     "a1": "o6z1bknf"
+    },
+    {
+     "id": "p4eknb3q",
+     "type": "arrow",
+     "kind": "shot",
+     "x1": 31.000001907348633,
+     "y1": 8,
+     "x2": 36.30000305175781,
+     "y2": 10,
+     "step": 3
+    },
+    {
+     "id": "jtt2xjh3",
+     "x": 10,
+     "y": 3.999999761581421,
+     "type": "cone"
+    },
+    {
+     "id": "lege391u",
+     "x": 11.999999046325684,
+     "y": 15,
+     "type": "hurdle",
+     "rot": 0
+    },
+    {
+     "id": "ul0y8y6z",
+     "x": 8,
+     "y": 10,
+     "type": "smallgoal",
+     "rot": 0
+    },
+    {
+     "id": "plyrtgp2",
+     "type": "text",
+     "x": 4,
+     "y": 2,
+     "text": "Byt sida efter 5 min"
+    }
+   ],
+   "desc": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+   "descGen": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+   "roles": true,
+   "updated": 1798622525408
+  }
+ ],
+ "fil": {
+  "app": "innebandy-taktik",
+  "version": 1,
+  "exporterad": "2026-12-30T09:22:05.475Z",
+  "ovningar": [
+   {
+    "name": "Testövning",
+    "view": "full",
+    "rot": 0,
+    "objects": [
+     {
+      "id": "wkspga23",
+      "x": 22,
+      "y": 10,
+      "type": "player",
+      "team": "home",
+      "label": "C"
+     },
+     {
+      "id": "o6z1bknf",
+      "x": 28.000001907348633,
+      "y": 5.000000476837158,
+      "type": "player",
+      "team": "home",
+      "label": "2"
+     },
+     {
+      "id": "cdulom1k",
+      "x": 25.999998092651367,
+      "y": 11.999999046325684,
+      "type": "player",
+      "team": "away",
+      "label": "1"
+     },
+     {
+      "id": "msluuq88",
+      "x": 22.399999618530273,
+      "y": 10.90000057220459,
+      "type": "ball"
+     },
+     {
+      "id": "0smt8fmk",
+      "type": "arrow",
+      "kind": "pass",
+      "x1": 22.614577127767795,
+      "y1": 9.487852605176313,
+      "x2": 27.385424779580838,
+      "y2": 5.512147871660845,
+      "step": 1,
+      "a1": "wkspga23",
+      "a2": "o6z1bknf"
+     },
+     {
+      "id": "mtgvgnlv",
+      "type": "arrow",
+      "kind": "run",
+      "x1": 28.565687377254513,
+      "y1": 5.565685856829752,
+      "x2": 31.000001907348633,
+      "y2": 8,
+      "step": 2,
+      "a1": "o6z1bknf"
+     },
+     {
+      "id": "p4eknb3q",
+      "type": "arrow",
+      "kind": "shot",
+      "x1": 31.000001907348633,
+      "y1": 8,
+      "x2": 36.30000305175781,
+      "y2": 10,
+      "step": 3
+     },
+     {
+      "id": "jtt2xjh3",
+      "x": 10,
+      "y": 3.999999761581421,
+      "type": "cone"
+     },
+     {
+      "id": "lege391u",
+      "x": 11.999999046325684,
+      "y": 15,
+      "type": "hurdle",
+      "rot": 0
+     },
+     {
+      "id": "ul0y8y6z",
+      "x": 8,
+      "y": 10,
+      "type": "smallgoal",
+      "rot": 0
+     },
+     {
+      "id": "plyrtgp2",
+      "type": "text",
+      "x": 4,
+      "y": 2,
+      "text": "Byt sida efter 5 min"
+     }
+    ],
+    "desc": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+    "descGen": "Uppställning\nSpelform: 2 mot 1.\nMedspelare: centern centralt i mittzonen (startar med bollen) och spelare 2 på vänsterkanten i anfallszonen.\nMotståndare: motståndare 1 centralt i mittzonen.\nRedskap: 1 kon, 1 småmål och 1 hinder.\n\nGenomförande\nSteg 1: Centern passar till spelare 2.\nSteg 2: Spelare 2 löper till ytan framför mål.\nSteg 3: Spelare 2 skjuter mot mål från ytan framför mål.\n\nAnteckningar\n– Byt sida efter 5 min",
+    "roles": true,
+    "updated": 1798622525408
+   }
+  ]
+ }
+}

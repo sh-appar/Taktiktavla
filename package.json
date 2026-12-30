@@ -1,0 +1,11 @@
+{
+  "name": "taktiktavla",
+  "private": true,
+  "description": "Taktiktavla för innebandy. Appen själv (index.html) behöver inget av det här, det är bara för testerna.",
+  "scripts": {
+    "test": "node test/kor.js"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.1.0"
+  }
+}

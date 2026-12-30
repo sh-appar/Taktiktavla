@@ -9,9 +9,8 @@ Filen är offentlig, precis som koden. Skriv inga namn på personer eller lag h�
 
 ## Rekommenderad ordning
 
-1. Automatiska tester, före nästa större funktion.
-2. Hjälpknapp och exempelövning.
-3. Låta 2–3 tränarkollegor prova. Deras svar styr vad som byggs sedan.
+1. Hjälpknapp och exempelövning.
+2. Låta 2–3 tränarkollegor prova. Deras svar styr vad som byggs sedan.
 
 ## Dela med tränarkollegor
 
