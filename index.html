@@ -38,6 +38,9 @@
   .seg button{border:0;background:#fff;padding:8px 13px;font-size:14px;cursor:pointer;min-height:38px}
   .seg button+button{border-left:1px solid var(--line)}
   .seg button.active{background:var(--accent-soft);color:#0b3d91;font-weight:600}
+  .history button{display:inline-flex;align-items:center;gap:6px}
+  .history button:disabled{color:#a9b2bc;cursor:default}
+  .history svg{width:17px;height:17px;flex:none}
   #name{
     border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:14px;
     min-height:38px;width:220px;max-width:100%;
@@ -219,6 +222,10 @@
 
 <header>
   <h1>Innebandy <span>Taktiktavla</span></h1>
+  <div class="seg history" role="group" aria-label="Ångra och gör om">
+    <button id="btnUndo" title="Ångra senaste ändringen (Ctrl+Z)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 7H4V2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7A8 8 0 1 1 5 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Ångra</button>
+    <button id="btnRedo" title="Gör om det du senast ångrade (Ctrl+Y)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 7h5V2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7A8 8 0 1 0 19 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Gör om</button>
+  </div>
   <div class="seg" role="group" aria-label="Vy">
     <button id="viewFull" class="active">Helplan</button>
     <button id="viewHalf">Halvplan</button>
@@ -336,12 +343,6 @@
     <div class="group">
       <div class="group-title">Redigera</div>
       <div class="tools">
-        <button class="tool" id="btnUndo" title="Ångra senaste steget (Ctrl+Z)">
-          <svg viewBox="0 0 24 24"><path d="M9 7H4V2" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7A8 8 0 1 1 5 17" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/></svg>Ångra
-        </button>
-        <button class="tool" id="btnRedo" title="Gör om det du senast ångrade (Ctrl+Y)">
-          <svg viewBox="0 0 24 24"><path d="M15 7h5V2" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7A8 8 0 1 0 19 17" fill="none" stroke="#1d2733" stroke-width="2" stroke-linecap="round"/></svg>Gör om
-        </button>
         <button class="tool" id="btnEdit" title="Ändra etikett eller text på markerat objekt">
           <svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="#1d2733" stroke-width="2" stroke-linejoin="round"/></svg>Ändra text
         </button>
@@ -1081,8 +1082,9 @@
 
   function updateButtons(){
     const o = selected && byId(selected);
-    $('#btnUndo').disabled = undoStack.length === 0;
-    $('#btnRedo').disabled = redoStack.length === 0;
+    // Avstängda i Steg för steg, där planen inte går att ändra
+    $('#btnUndo').disabled = stepView !== null || undoStack.length === 0;
+    $('#btnRedo').disabled = stepView !== null || redoStack.length === 0;
     const sel = selIds().map(byId).filter(Boolean);
     $('#btnDelete').disabled = !sel.length;
     $('#btnDup').disabled = !sel.length;
