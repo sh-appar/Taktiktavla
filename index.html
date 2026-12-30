@@ -173,7 +173,7 @@
   .thumb-btn:hover{border-color:#1f6feb}
   .saved-thumb{display:block;width:150px;height:80px}
   .saved-thumb .t-arrows path{stroke-width:.22}
-  #dlg{width:min(660px,94vw)}
+  #dlg{width:min(760px,94vw)}
   .saved-search{padding:12px 18px 2px}
   .saved-search[hidden]{display:none}
   .saved-search input{width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
@@ -2429,6 +2429,35 @@
     render();
   });
 
+  const sameName = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
+  function renameSaved(old){
+    const v = prompt('Nytt namn på övningen:', old);
+    const name = (v || '').trim();
+    if (!name || name === old) return;
+    const list = loadSaved(), x = list.find(y => y.name === old);
+    if (!x) return;
+    if (list.some(y => y !== x && sameName(y.name, name))){
+      toast(`Det finns redan en övning som heter "${name}". Inget har ändrats.`);
+      return;
+    }
+    x.name = name;   // datumet får stå kvar: innehållet är detsamma
+    if (!storeSaved(list)) return;
+    // Övningen på planen följer med, och även lägena som Ångra och Gör om kan gå tillbaka till
+    const follow = d => {
+      if (!sameName(d.loadedName, old)) return d;
+      if (sameName((d.name || '').trim(), old)) d.name = name;
+      d.loadedName = name;
+      return d;
+    };
+    const now = follow({ name:nameInput.value, loadedName });
+    state.name = nameInput.value = now.name; loadedName = now.loadedName;
+    const inHistory = s => { const h = JSON.parse(s); if (!h.doc) return s; follow(h.doc); return JSON.stringify(h); };
+    undoStack = undoStack.map(inHistory); redoStack = redoStack.map(inHistory);
+    persistCurrent();
+    renderSavedList();
+    toast(`Övningen heter nu "${name}"`);
+  }
+
   const dlg = $('#dlg');
   function renderSavedList(){
     const all = loadSaved().sort((a,b) => b.updated - a.updated);
@@ -2451,6 +2480,7 @@
         <button class="thumb-btn" data-open="${i}" title="Öppna">${thumbSvg(x)}</button>
         <div class="saved-info"><div class="saved-name">${esc(x.name)}</div>${x.purpose ? `<div class="saved-purpose" title="${esc(x.purpose)}">${esc(x.purpose)}</div>` : ''}<div class="saved-date">Sparad ${when}</div></div>
         <button class="btn small primary" data-open="${i}">Öppna</button>
+        <button class="btn small" data-rename="${i}" title="Ge övningen ett nytt namn">Byt namn</button>
         <button class="btn small" data-export="${i}" title="Spara övningen som fil, t.ex. för att dela den">Exportera</button>
         <button class="btn small danger" data-del="${i}">Ta bort</button>
       </div>`;
@@ -2481,6 +2511,7 @@
       dlg.close();
       toast(`"${x.name}" är öppnad`);
     }));
+    box.querySelectorAll('[data-rename]').forEach(b => b.addEventListener('click', () => renameSaved(list[+b.dataset.rename].name)));
     box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
       const x = list[+b.dataset.del];
       if (!confirm(`Ta bort "${x.name}" permanent?`)) return;
