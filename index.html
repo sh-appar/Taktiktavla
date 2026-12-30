@@ -93,8 +93,9 @@
   .run-variant{display:flex;margin-top:8px}
   .run-variant[hidden]{display:none}
   .run-variant button{flex:1;padding:7px 6px;min-height:34px;font-size:13px}
-  .step-row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--muted)}
+  .step-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--muted)}
   .step-row .chip{min-width:36px;font-size:17px;font-weight:700;color:var(--text)}
+  .step-row #stepOwn{flex:1;font-size:13px;font-weight:600}
   .step-row .chip:disabled{opacity:.4;cursor:default;background:#fff}
   #stepVal{min-width:24px;text-align:center;font-weight:700;font-size:15px;color:var(--text)}
 
@@ -210,6 +211,8 @@
     .group{flex:none}
     .tools{display:flex;gap:6px}
     .tool{width:66px}
+    .step-row{flex-wrap:nowrap}
+    .step-row #stepOwn{flex:none}
     .label-box{width:190px}
     .board{padding:8px}
     #name{width:170px}
@@ -337,6 +340,7 @@
         <button class="chip" id="stepDown" aria-label="Tidigare steg">−</button>
         <span id="stepVal">–</span>
         <button class="chip" id="stepUp" aria-label="Senare steg">+</button>
+        <button class="chip" id="stepOwn" title="Ge pilen ett eget steg. Resten av pilarna i steget och alla senare steg flyttas fram ett.">Eget steg</button>
       </div>
     </div>
 
@@ -825,10 +829,18 @@
     if (o.mx != null){ o.mx += (q.x - old.x)/2; o.my += (q.y - old.y)/2; }
   }
 
-  // Ta bort luckor i numreringen (efter att en pil raderats)
-  function compactSteps(){
-    const used = [...new Set(arrowsOf().map(a => a.step))].sort((a,b) => a-b);
-    for (const a of arrowsOf()) a.step = used.indexOf(a.step) + 1;
+  // Ta bort luckor i numreringen (efter att en pil raderats eller bytt steg)
+  function compactSteps(){ closeGaps({ objects: state.objects }); }
+  // Samma sak för en hel övning, t.ex. en äldre med luckor. Då byter även "Steg 4:" i en
+  // text som skapats från ritningen nummer, så att texten fortfarande stämmer.
+  function closeGaps(x){
+    const arrows = (x.objects || []).filter(o => o.type === 'arrow' && o.step);
+    const used = [...new Set(arrows.map(a => a.step))].sort((a,b) => a-b);
+    if (used.every((s, i) => s === i + 1)) return;
+    for (const a of arrows) a.step = used.indexOf(a.step) + 1;
+    if (!x.descGen) return;
+    for (const k of ['desc', 'descGen'])
+      x[k] = (x[k] || '').replace(/^Steg (\d+):/gm, (m, n) => used.includes(+n) ? `Steg ${used.indexOf(+n) + 1}:` : m);
   }
 
   function arrowSvg(o){
@@ -933,6 +945,7 @@
     try {
       state = { view:x.view === 'half' ? 'half' : 'full', rot:x.rot || 0,
                 objects:JSON.parse(JSON.stringify(x.objects || [])) };
+      closeGaps(state);
       ensureSteps(); resolveArrows(); resolveBalls();
       // I den lilla bilden blir allt för tunt och litet: rita spelare, redskap och
       // stegsiffror större (skalas runt sin egen punkt) och pilarna tjockare (CSS).
@@ -1101,7 +1114,8 @@
       : 'Spela upp hela övningen från början';
     const isArrow = !!(o && o.type === 'arrow');
     $('#stepDown').disabled = !isArrow || o.step <= 1;
-    $('#stepUp').disabled = !isArrow;
+    $('#stepUp').disabled = !isArrow || (o.step >= maxStep() && !sharesStep(o));   // redan ensam sist
+    $('#stepOwn').disabled = !isArrow || !sharesStep(o);
     updateRunVariant(); updateGoalVariant();
     $('#stepVal').textContent = isArrow ? o.step : '–';
   }
@@ -1626,7 +1640,7 @@
   };
   const SEL_HINTS = {
     player: 'Dra för att flytta. Dubbelklicka för att ändra etiketten. Delete raderar.',
-    arrow: 'Dra i ändpunkterna för att flytta dem eller fästa dem i en spelare, och i den orange mittpunkten för att böja. Siffran är steget: ändra den med − och + eller med en siffertangent.',
+    arrow: 'Dra i ändpunkterna för att flytta dem eller fästa dem i en spelare, och i den orange mittpunkten för att böja. Siffran är steget: ändra den med − och + eller med en siffertangent. Eget steg skjuter in ett nytt steg för pilen.',
     goal: 'Dra i pricken ovanför för att vrida (Skift ger steg om 15°). Dra i objektet för att flytta det. Delete raderar.',
     text: 'Dubbelklicka för att ändra texten. Dra för att flytta. Delete raderar.',
     ball: 'Dra bollen till en spelare för att fästa den, eller bort från spelaren för att lossa den. Håll Alt för att slippa snäppningen. Delete raderar.',
@@ -1871,9 +1885,19 @@
   function changeStep(o, value){
     if (!o || o.type !== 'arrow') return;
     const v = Math.max(1, Math.min(99, value));
-    if (v === o.step) return;
-    pushUndo(snapshot());
+    const before = snapshot();
     o.step = v;
+    compactSteps();
+    if (snapshot() === before) return;
+    pushUndo(before);
+    render();
+  }
+  // Skjut in ett steg: pilen behåller sitt nummer, resten av steget och alla senare flyttas fram ett
+  const sharesStep = o => arrowsOf().some(a => a !== o && a.step === o.step);
+  function ownStep(o){
+    if (!o || o.type !== 'arrow' || !sharesStep(o)) return;
+    pushUndo(snapshot());
+    for (const a of arrowsOf()) if (a !== o && a.step >= o.step) a.step++;
     render();
   }
 
@@ -2241,6 +2265,7 @@
   }
   $('#stepDown').addEventListener('click', () => { const o = byId(selected); if (o) changeStep(o, o.step - 1); });
   $('#stepUp').addEventListener('click', () => { const o = byId(selected); if (o) changeStep(o, o.step + 1); });
+  $('#stepOwn').addEventListener('click', () => ownStep(byId(selected)));
   $('#btnRotL').addEventListener('click', () => rotateSelected(-90));
   $('#btnRotR').addEventListener('click', () => rotateSelected(90));
   $('#btnClear').addEventListener('click', () => {
@@ -2444,11 +2469,11 @@
       pushUndo(snapshotWithText());
       if (stepView !== null) setStepView(null);
       const copy = JSON.parse(JSON.stringify(x));
-      migrateRoles(copy);
+      migrateRoles(copy); closeGaps(copy);
       state.objects = copy.objects || [];
       state.name = x.name; nameInput.value = x.name; loadedName = x.name; setSelection([]);
       state.rot = x.rot || 0; resetLabelCount();
-      state.desc = x.desc || ''; state.descGen = x.descGen || '';
+      state.desc = copy.desc || ''; state.descGen = copy.descGen || '';
       state.purpose = x.purpose || ''; state.points = x.points || ''; drawnDesc = null; syncDescUI();
       setView(x.view || 'full');
       savedSig = contentSig();   // efter ritningen, då pilarnas lägen är uträknade
@@ -2606,13 +2631,11 @@
     }
     const objects = pairs.map(pc => pc[1]);
     migrateRoles({ objects, labels:x.labels, roles:x.roles });
-    // Gör stegnumren sammanhängande (1, 2, 3 …) utan att ändra ordningen
-    const arrows = objects.filter(o => o.type === 'arrow' && o.step);
-    const used = [...new Set(arrows.map(a => a.step))].sort((a,b) => a-b);
-    for (const a of arrows) a.step = used.indexOf(a.step) + 1;
+    const texts = { objects, desc: str(x.desc, 20000), descGen: str(x.descGen, 20000) };
+    closeGaps(texts);   // stegnumren blir sammanhängande (1, 2, 3 …), ordningen är densamma
     return {
       name, view: x.view === 'half' ? 'half' : 'full', rot: angle(x.rot), objects,
-      desc: str(x.desc, 20000), descGen: str(x.descGen, 20000), labels: 2,
+      desc: texts.desc, descGen: texts.descGen, labels: 2,
       purpose: str(x.purpose, 200), points: str(x.points, 5000),
       updated: isNum(x.updated) ? x.updated : Date.now()
     };
@@ -3176,6 +3199,9 @@
         migrateRoles(cur);
         if (wasSaved) savedSig = contentSig();
       }
+      const unchanged = savedSig === contentSig();
+      closeGaps(state);
+      if (unchanged) savedSig = contentSig();
     }
   } catch(_){}
   renderLabelChips();
@@ -3185,6 +3211,7 @@
   // Övning som var öppen från en äldre version (utan fingeravtryck): jämför med den sparade
   if (loadedName && savedSig === null){
     const x = loadSaved().find(y => y.name.toLowerCase() === loadedName.toLowerCase());
+    if (x) closeGaps(x);
     if (x && sigOf(x) === contentSig()) savedSig = contentSig();
     persistCurrent();
   }
