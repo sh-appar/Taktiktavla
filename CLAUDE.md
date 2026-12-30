@@ -6,9 +6,9 @@ Används på dator och surfplatta. Appen är utlagd på https://sh-appar.github.
 
 ## Uppbyggnad
 - Hela appen är en enda fil, `index.html`, utan paket eller installation. Behåll det så.
-- Koden är indelad med rubriker som `/* ===== Objekt ===== */`. Sök på dem i stället för att läsa hela filen.
+- Koden är indelad med rubriker. Sök på till exempel `=== Objekt` i stället för att läsa hela filen.
 - Mått är i meter. Planen är 40 × 20 m.
-- `IDEER-taktiktavla.md`: önskemål som inte är byggda. Lägg nya idéer där, bygg dem inte direkt. Ta bort det som är byggt.
+- `IDEER-taktiktavla.md`: önskemål som inte är byggda. Lägg nya idéer där. Bygg dem först när användaren har bett om det. Ta bort det som är byggt.
 
 ## Regler
 - Övningarna finns bara i webbläsaren. Äldre sparade övningar och säkerhetskopior måste alltid gå
@@ -24,4 +24,6 @@ Används på dator och surfplatta. Appen är utlagd på https://sh-appar.github.
 
 ## Publicera
 - Att skicka upp till GitHub uppdaterar den publika appen. Fråga alltid först.
+- Allt i projektet blir offentligt vid uppladdning, även versionsbeskrivningarna. Skriv inga namn på personer eller lag,
+  och lägg inte in användarens egna övningar eller säkerhetskopior utan att fråga.
 - Flytta eller döp inte om `index.html`, då slutar adressen att fungera.
