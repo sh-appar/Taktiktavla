@@ -116,6 +116,8 @@
   }
   #pointsText{resize:vertical;min-height:70px}
   .saved-purpose{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .backup-note.desc-changed{flex-wrap:wrap;gap:8px;margin:0}
+  .backup-note.desc-changed span{flex:1 0 100%;font-weight:600}
   .desc-note{font-size:12px;color:var(--muted);line-height:1.4}
   .btn.active{background:var(--accent-soft);border-color:var(--accent);color:#0b3d91;font-weight:600}
 
@@ -396,8 +398,13 @@
     <textarea id="pointsText" rows="4" placeholder="Huvudet uppe&#10;Pass i löpriktningen&#10;Avsluta snabbt"></textarea>
     <label class="field-label" for="descText">Beskrivning</label>
     <button class="btn primary" id="btnDescGen">Skapa från ritningen</button>
+    <div class="backup-note desc-changed" id="descChanged" aria-live="polite" hidden>
+      <span>Ritningen har ändrats</span>
+      <button class="btn small primary" id="btnDescUpdate" title="Skriv en ny text från ritningen (går att ångra)">Uppdatera texten</button>
+      <button class="btn small" id="btnDescKeep" title="Låt texten stå som den är">Behåll min text</button>
+    </div>
     <textarea id="descText" placeholder="Tryck på &quot;Skapa från ritningen&quot; eller skriv själv…"></textarea>
-    <div class="desc-note">Allt här sparas med övningen och följer med under bilden när du exporterar PNG. "Skapa från ritningen" ändrar bara beskrivningen.</div>
+    <div class="desc-note">Allt här sparas med övningen och följer med under bilden när du exporterar PNG. En beskrivning som är skapad från ritningen följer med när du ändrar ritningen, tills du skriver om den själv.</div>
   </aside>
 </div>
 
@@ -457,11 +464,14 @@
     const ids = [...multi].filter(id => byId(id));
     if (ids.length !== multi.size || ids.length < 2) setSelection(ids);
   }
+  // Bara beskrivningen: när Uppdatera texten ersätter något man skrivit själv
+  const snapshotWithDesc = () => JSON.stringify({ objects: state.objects, text: { desc: state.desc, descGen: state.descGen } });
   let undoStack = [];
   let redoStack = [];
   let drag = null;
   let hoverSnap = null;   // förhandsvisad fästring vid hovring: { id, port } eller null
   let lastTap = { id:null, t:0 };
+  let drawnDesc = null;   // beskrivningen av ritningen som den ser ut nu, se refreshDesc
 
   const uid = () => Math.random().toString(36).slice(2,10);
   const byId = id => state.objects.find(o => o.id === id);
@@ -911,6 +921,7 @@
     updateNextLabel();
     updateHint();
     updateButtons();
+    refreshDesc();
     persistCurrent();
   }
 
@@ -1107,9 +1118,9 @@
     if (!from.length) return;
     const s = JSON.parse(from.pop());
     const withText = !Array.isArray(s);
-    to.push(withText ? snapshotWithText() : snapshot());
+    to.push(!withText ? snapshot() : s.doc ? snapshotWithText() : snapshotWithDesc());
     state.objects = withText ? s.objects : s;
-    if (withText){ Object.assign(state, s.text); syncDescUI(); }
+    if (withText){ Object.assign(state, s.text); drawnDesc = null; syncDescUI(); }
     if (selected && !byId(selected)) selected = null;
     if (withText && s.doc){
       state.name = s.doc.name; nameInput.value = s.doc.name;
@@ -2264,6 +2275,7 @@
   function persistCurrent(){
     try { localStorage.setItem(KEY_CUR, JSON.stringify({ ...state, loadedName, savedSig })); } catch(_){}
     updateSaveStatus();
+    updateDescNote();
   }
 
   // "Fingeravtryck" av det som sparas, för att se om något ändrats sedan sparning.
@@ -2293,7 +2305,7 @@
   }
   // Finns det något på planen som skulle gå förlorat?
   function hasUnsaved(){
-    if (!loadedName) return state.objects.length > 0 || !!(state.desc || '').trim()
+    if (!loadedName) return state.objects.length > 0 || (!!(state.desc || '').trim() && !descIsAuto())
       || !!(state.purpose || '').trim() || !!(state.points || '').trim();
     return contentSig() !== savedSig;
   }
@@ -2403,7 +2415,7 @@
       state.name = x.name; nameInput.value = x.name; loadedName = x.name; setSelection([]);
       state.rot = x.rot || 0; resetLabelCount();
       state.desc = x.desc || ''; state.descGen = x.descGen || '';
-      state.purpose = x.purpose || ''; state.points = x.points || ''; syncDescUI();
+      state.purpose = x.purpose || ''; state.points = x.points || ''; drawnDesc = null; syncDescUI();
       setView(x.view || 'full');
       savedSig = contentSig();   // efter ritningen, då pilarnas lägen är uträknade
       persistCurrent();
@@ -2755,6 +2767,7 @@
   const isMV = p => (p.label || '').trim().toUpperCase() === 'MV';
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+  const EMPTY_DESC = 'Planen är tom. Lägg ut spelare och rita pilar, och tryck sedan på "Skapa från ritningen".';
   function describe(){
     const objs = state.objects;
     const players = objs.filter(o => o.type === 'player');
@@ -2770,7 +2783,7 @@
                mx: c.some(s => s.mx != null) ? 0 : null, back: c.every(s => s.back) };
     });
     const texts = objs.filter(o => o.type === 'text');
-    if (!objs.length) return 'Planen är tom. Lägg ut spelare och rita pilar, och tryck sedan på "Skapa från ritningen".';
+    if (!objs.length) return EMPTY_DESC;
 
     // --- Anfallsriktning: mot det mål som skotten går mot, annars rörelsernas riktning ---
     let AR = true; // true = anfall mot högra målet
@@ -3040,15 +3053,53 @@
     const gen = describe();
     const edited = descText.value.trim() && descText.value !== state.descGen;
     if (askFirst && edited && !confirm('Vill du ersätta din redigerade text med en ny beskrivning från ritningen?')) return;
-    state.desc = gen; state.descGen = gen;
-    syncDescUI(); persistCurrent();
+    if (edited) pushUndo(snapshotWithDesc());
+    state.desc = gen; state.descGen = gen; drawnDesc = gen;
+    syncDescUI(); updateButtons(); persistCurrent();
   }
+  // Texten är automatisk så länge den är precis den som skapades (på en tom plan visas ingen text)
+  const descIsAuto = () => !!state.descGen
+    && (state.desc === state.descGen || (!state.desc && state.descGen === EMPTY_DESC));
+  // Körs när planen ritats om. drawnDesc är beskrivningen av ritningen som den ser ut nu.
+  // Den är null när en hel övning just har laddats: då ändras ingen text, även om den är gammal.
+  function refreshDesc(){
+    if (drag) return;
+    const now = describe();
+    if (drawnDesc !== null && now !== drawnDesc && descIsAuto()){
+      state.descGen = now; state.desc = now === EMPTY_DESC ? '' : now;
+      descText.value = state.desc;
+    }
+    drawnDesc = now;
+  }
+  // "Ritningen har ändrats": texten bygger på en ritning som inte längre stämmer
+  function updateDescNote(){
+    const old = drawnDesc !== null && !!state.descGen && !!(state.desc || '').trim() && state.descGen !== drawnDesc;
+    $('#descChanged').hidden = !old;
+    $('#btnDescGen').hidden = old;   // Uppdatera texten gör samma sak
+    const dot = old && descPanel.hidden;
+    $('#btnDesc').classList.toggle('has-dot', dot);
+    $('#btnDesc').title = dot ? 'Ritningen har ändrats – stämmer beskrivningen fortfarande?' : 'Syfte, coachningspunkter och beskrivning';
+  }
+  $('#btnDescUpdate').addEventListener('click', () => {
+    const own = !descIsAuto();
+    generateDesc(false);
+    if (own) toast('Beskrivningen är uppdaterad. Ångra tar tillbaka din text.');
+  });
+  $('#btnDescKeep').addEventListener('click', () => {
+    state.descGen = drawnDesc;
+    persistCurrent();
+    // descGen räknas inte som en ändring av övningen. Är den sparad noteras valet där
+    // direkt, annars skulle frågan komma tillbaka nästa gång övningen öppnas.
+    if (!loadedName || contentSig() !== savedSig) return;
+    const list = loadSaved(), x = list.find(y => y.name.toLowerCase() === loadedName.toLowerCase());
+    if (x && (x.desc || '') === state.desc){ x.descGen = state.descGen; storeSaved(list); }
+  });
   $('#btnDesc').addEventListener('click', () => {
     descPanel.hidden = !descPanel.hidden;
     if (!descPanel.hidden && !(state.desc || '').trim() && state.objects.length) generateDesc(false);
-    syncDescUI();
+    syncDescUI(); updateDescNote();
   });
-  $('#descClose').addEventListener('click', () => { descPanel.hidden = true; syncDescUI(); });
+  $('#descClose').addEventListener('click', () => { descPanel.hidden = true; syncDescUI(); updateDescNote(); });
   $('#btnDescGen').addEventListener('click', () => generateDesc(true));
   descText.addEventListener('input', () => { state.desc = descText.value; persistCurrent(); });
   $('#purposeText').addEventListener('input', e => { state.purpose = e.target.value; persistCurrent(); });
