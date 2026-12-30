@@ -1949,9 +1949,38 @@
   }
 
   /* ================= Pekare (mus & touch) ================= */
+  // Bara ett finger ritar. Kommer ett andra finger ner (en nypning, eller handen som
+  // nuddar skärmen) avbryts det som pågick, och inget nytt börjar förrän alla släppt.
+  const fingers = new Set();   // fingrar som är nere på planen
+  let gesture = null;          // pekaren som ritar just nu, och läget innan den började
+  function startGesture(e){
+    const touch = e.pointerType === 'touch';
+    if (touch){
+      if (e.isPrimary) fingers.clear();   // första fingret: inga andra kan vara nere
+      fingers.add(e.pointerId);
+      if (fingers.size > 1){ cancelGesture(); return false; }
+      if (drag) return false;             // musen eller pennan ritar redan
+    } else if (gesture && gesture.touch) cancelGesture();   // pennan går före handen
+    gesture = { id:e.pointerId, touch, objects:snapshot(), undo:undoStack.slice(), redo:redoStack.slice(),
+                sel:selIds(), labelOnce };
+    return true;
+  }
+  function cancelGesture(){
+    if (!gesture) return;
+    const g = gesture;
+    gesture = null; drag = null; lastTap = { id:null, t:0 };
+    state.objects = JSON.parse(g.objects);
+    undoStack = g.undo; redoStack = g.redo; labelOnce = g.labelOnce;
+    setSelection(g.sel);
+    render();
+  }
+  for (const t of ['pointerup', 'pointercancel'])
+    window.addEventListener(t, e => fingers.delete(e.pointerId), true);
+
   svg.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
     e.preventDefault();
+    if (!startGesture(e)) return;
     hoverSnap = null;
     const p = svgPoint(e);
     const hEl = e.target.closest('[data-handle]');
@@ -2022,12 +2051,11 @@
       const now = Date.now();
       if (lastTap.id === o.id && now - lastTap.t < 450 && (o.type === 'player' || o.type === 'text')){
         lastTap = { id:null, t:0 };
-        render();
-        setTimeout(() => editObject(o), 10);
-        return;
+        drag = { mode:'tap', done:() => editObject(o) };
+      } else {
+        lastTap = { id:o.id, t:now };
+        drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before, moved:false };
       }
-      lastTap = { id:o.id, t:now };
-      drag = { mode:'move', id:o.id, start:p, orig:JSON.parse(JSON.stringify(o)), before, moved:false };
     } else if (tool === 'select'){
       // Tom yta: dra en ruta för att markera flera (Skift = lägg till i markeringen)
       const keep = e.shiftKey || e.ctrlKey || e.metaKey ? prevSel : [];
@@ -2035,8 +2063,8 @@
       drag = { mode:'box', start:p, cur:p, keep };
     } else if (tool === 'text'){
       selected = null;
-      render();
-      setTimeout(() => {
+      // Frågan kommer när man släpper, så att ett andra finger hinner avbryta
+      drag = { mode:'tap', done:() => {
         const t = prompt('Skriv en kort kommentar:');
         if (t && t.trim()){
           pushUndo(before);
@@ -2045,8 +2073,7 @@
           selected = o.id;
           render();
         }
-      }, 10);
-      return;
+      } };
     } else {
       pushUndo(before);
       const o = placeObject(tool, p);
@@ -2062,6 +2089,7 @@
 
   svg.addEventListener('pointermove', e => {
     if (!drag){ updateHover(e); return; }
+    if (e.pointerId !== gesture.id || drag.mode === 'tap') return;
     const p = svgPoint(e);
     if (drag.mode === 'box'){
       drag.cur = p;
@@ -2160,9 +2188,12 @@
     render();
   });
 
-  function endDrag(){
+  function endDrag(e){
+    if (!gesture || e.pointerId !== gesture.id) return;
+    gesture = null;
     if (!drag) return;
-    if (drag.mode === 'box'){
+    if (drag.mode === 'tap') setTimeout(drag.done, 10);   // öppnar en fråga
+    else if (drag.mode === 'box'){
       const x1 = Math.min(drag.start.x, drag.cur.x), x2 = Math.max(drag.start.x, drag.cur.x);
       const y1 = Math.min(drag.start.y, drag.cur.y), y2 = Math.max(drag.start.y, drag.cur.y);
       const inside = q => q.x >= x1 && q.x <= x2 && q.y >= y1 && q.y <= y2;
@@ -2190,7 +2221,8 @@
     render();
   }
   svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointercancel', endDrag);
+  // Surfplattan tog över gesten (t.ex. för att byta app): inget ska hamna på planen
+  svg.addEventListener('pointercancel', e => { if (gesture && e.pointerId === gesture.id) cancelGesture(); });
 
   /* ================= Knappar ================= */
   $('#btnUndo').addEventListener('click', undo);
