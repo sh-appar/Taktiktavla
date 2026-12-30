@@ -32,8 +32,9 @@ module.exports = async ({ open, bild }) => {
   const q = await open();
   await q.satt('home', 22, 10);
   await q.satt('home', 28, 5);
-  await q.dra('arrow-pass', 22, 10, 28, 5);
   await q.satt('away', 27, 5.9);
+  await q.dra('arrow-pass', 22, 10, 28, 5);
+  assert.equal((await q.ovning()).objects.length, 4);
   await q.click('#btnDesc');
   assert.match(await q.varde('#descText'), /Steg 1: Spelare 1 passar till spelare 2\./);
 };
