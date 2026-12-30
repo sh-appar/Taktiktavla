@@ -188,6 +188,8 @@
     background:#fff7e6;border:1px solid #f5c26b;font-size:13px;line-height:1.35}
   .backup-note[hidden]{display:none}
   .backup-note span{flex:1}
+  .backup-note.removed-note{background:var(--accent-soft);border-color:#b6cdf5}
+  .removed-note span{overflow-wrap:anywhere}
   .btn.has-dot{position:relative}
   .btn.has-dot::after{content:'';position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;
     background:#f59e0b;box-shadow:0 0 0 2px #fff}
@@ -419,6 +421,7 @@
     <button class="btn small" id="dlgClose">Stäng</button>
   </div>
   <div class="backup-note" id="backupNote" hidden><span id="backupNoteText"></span><button class="btn small primary" id="btnBackupNow">Säkerhetskopiera nu</button></div>
+  <div class="backup-note removed-note" id="removedNote" role="status" hidden><span id="removedText"></span><button class="btn small" id="btnUndoRemove">Ångra</button></div>
   <div class="saved-search" id="savedSearchBox"><input type="search" id="savedSearch" placeholder="Sök på namn, syfte, beskrivning…" autocomplete="off" aria-label="Sök bland övningarna"></div>
   <div class="dlg-body" id="savedList"></div>
   <div class="dlg-foot">
@@ -1141,6 +1144,8 @@
     if (withText && s.doc){
       state.name = s.doc.name; nameInput.value = s.doc.name;
       loadedName = s.doc.loadedName; savedSig = s.doc.savedSig;
+      // Har den sparade övningen tagits bort sedan dess finns inget att vara kopplad till
+      if (loadedName && !loadSaved().some(x => sameName(x.name, loadedName))){ loadedName = null; savedSig = null; }
       state.rot = s.doc.rot;
       setView(s.doc.view);   // ritar om planen
       return;
@@ -2458,7 +2463,34 @@
     toast(`Övningen heter nu "${name}"`);
   }
 
+  /* ---------- Ångra en borttagning ---------- */
+  // Borttagna övningar går att få tillbaka tills listan stängs, den senaste först
+  let removed = [];
+  function updateRemovedNote(){
+    const last = removed[removed.length - 1];
+    $('#removedNote').hidden = !last;
+    if (last) $('#removedText').textContent = `Övningen är borttagen: ${last.item.name}`;
+  }
+  $('#btnUndoRemove').addEventListener('click', () => {
+    const r = removed[removed.length - 1];
+    if (!r) return;
+    const list = loadSaved(), was = r.item.name;
+    // Namnet kan ha hunnit bli upptaget, t.ex. av en importerad övning
+    const name = uniqueName(was, new Set(list.map(x => x.name.toLowerCase())));
+    list.splice(r.index, 0, { ...r.item, name });
+    if (!storeSaved(list)) return;
+    removed.pop();
+    if (r.wasOpen){
+      if (sameName(nameInput.value.trim(), was)) state.name = nameInput.value = name;
+      loadedName = name; savedSig = r.savedSig;
+      persistCurrent();
+    }
+    renderSavedList(); updateRemovedNote();
+    toast(`"${name}" är tillbaka`);
+  });
+
   const dlg = $('#dlg');
+  dlg.addEventListener('close', () => { removed = []; updateRemovedNote(); });
   function renderSavedList(){
     const all = loadSaved().sort((a,b) => b.updated - a.updated);
     const box = $('#savedList');
@@ -2514,11 +2546,15 @@
     box.querySelectorAll('[data-rename]').forEach(b => b.addEventListener('click', () => renameSaved(list[+b.dataset.rename].name)));
     box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
       const x = list[+b.dataset.del];
-      if (!confirm(`Ta bort "${x.name}" permanent?`)) return;
-      const all = loadSaved().filter(y => y.name !== x.name);
-      storeSaved(all);
-      if (loadedName === x.name){ loadedName = null; savedSig = null; persistCurrent(); }
-      renderSavedList();
+      if (!confirm(`Vill du ta bort "${x.name}"? Du kan ångra tills du stänger listan.`)) return;
+      const all = loadSaved(), index = all.findIndex(y => y.name === x.name);
+      if (index < 0) return;
+      const item = all.splice(index, 1)[0];
+      if (!storeSaved(all)) return;
+      const wasOpen = sameName(loadedName, x.name);
+      removed.push({ item, index, wasOpen, savedSig });
+      if (wasOpen){ loadedName = null; savedSig = null; persistCurrent(); }
+      renderSavedList(); updateRemovedNote();
     }));
     box.querySelectorAll('[data-export]').forEach(b => b.addEventListener('click', () => {
       const x = list[+b.dataset.export];
