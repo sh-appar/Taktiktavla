@@ -14,6 +14,8 @@ Filen är offentlig, precis som koden. Skriv inga namn på personer eller lag h�
 
 ## Dela med tränarkollegor
 
+- **Dela en övning med en länk,** så att spelarna kan se den spelas upp i mobilen. Övningen kan ligga i själva länken, så det
+  bör gå utan inloggning eller server. Inte provat.
 - **Steg 1, länk och installation:** länken finns (utlagd i december 2026). Kvar är en enkel hjälpknapp ("?"), en exempelövning,
   och att appen går att lägga på hemskärmen och använda utan nät. Installation är extra viktigt på iPhone, där
   webbläsaren annars kan rensa sparade övningar.
@@ -52,6 +54,8 @@ Filen är offentlig, precis som koden. Skriv inga namn på personer eller lag h�
 
 ## Småfix
 
+- Överkanten har tio knappar och fält som väger nästan lika tungt, på två rader. Städa den när hjälpknappen byggs.
+- Appen säger inte till när en spelare passar eller skjuter utan att ha bollen.
 - Två parallella pilar kan vara svåra att klicka isär.
 - Det syns dåligt i helplansvyn om en pil sitter fast automatiskt eller i en vald punkt.
 - Ringen som visas när en pil är på väg att fästa kan täcka bortaspelarens etikett.
